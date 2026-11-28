@@ -16,6 +16,7 @@ changes.
 | `archive_session` refuses a session with a live background task. | Try again later or leave it to the owner via the sidebar. |
 | Archiving a session created with the app's worktree deletes the worktree. | Sessions with `use_worktree: false` (git worktree created by the child itself) lose nothing; even so, only archive with the PR merged or the work already delivered. |
 | `own_initiative` cards expire in 7 days. | Record the `task_id` in the batch state. |
+| Running out of credit, hitting the session limit ("session limit · resets …") and an app restart drop **all** children at once, with no notice to the main session. | Before opening several children, check credit and limit. Every round, `ListAgents`/`get_session` on all children; one that vanished is reopened as v2 from its worktree (git status/log), not from scratch. |
 
 ## Experimental (optional, unconfirmed): continuation without an owner message
 

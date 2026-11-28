@@ -26,3 +26,11 @@
   passar" não espera nada. Usar o `mergeit` de `merge-ci.md`.
 - **Deploy com instruções desatualizadas**: outro orquestrador publicou no meio. Comparar a versão
   no servidor com a ponta da branch e com o estado logo antes de cada deploy.
+- **Brief não antecipa autorização.** "O dono já autorizou X" só entra no brief com as palavras
+  dele já registradas em "Decisões do dono" do estado.
+- **Comandos de deploy se encadeiam com `&&`, nunca com `;`.** Com `;`, o passo seguinte roda
+  mesmo com o anterior falhando e republica a versão antiga.
+- **Ajuste de prompt para tirar um falso positivo** pode derrubar um acerto. Antes de aceitar,
+  rodar de novo os casos positivos já rotulados.
+- **Migrations pendentes**: comparar o diretório que o runner realmente lê com a tabela de
+  migrations aplicadas; não supor o caminho.

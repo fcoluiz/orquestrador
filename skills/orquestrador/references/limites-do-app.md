@@ -15,6 +15,7 @@ Observados na prática no app Claude desktop (aba Code), em novembro de 2026. Re
 | `archive_session` recusa sessão com tarefa em segundo plano viva. | Tentar de novo depois ou deixar para o dono pela barra lateral. |
 | Arquivar sessão criada com worktree do app apaga o worktree. | Sessões com `use_worktree: false` (worktree git criado pela própria filha) não perdem nada; mesmo assim, só arquivar com PR mesclado ou trabalho já entregue. |
 | Cards `own_initiative` expiram em 7 dias. | Registrar o `task_id` no estado do lote. |
+| Falta de crédito, limite de sessão ("session limit · resets …") e reinício do app derrubam **todas** as filhas ao mesmo tempo, sem aviso à principal. | Antes de abrir várias filhas, conferir crédito e limite. A cada rodada, `ListAgents`/`get_session` em todas as filhas; a que sumiu é reaberta como v2 a partir do worktree (git status/log), não do zero. |
 
 ## Experimental (opcional, não confirmado): continuação sem mensagem do dono
 

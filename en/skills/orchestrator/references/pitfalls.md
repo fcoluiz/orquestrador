@@ -28,3 +28,11 @@
   passes" waits for nothing. Use `mergeit` from `merge-ci.md`.
 - **Deploy with stale instructions**: another orchestrator deployed in the middle. Compare the
   version on the server with the branch tip and the state right before each deploy.
+- **A brief doesn't anticipate authorization.** "The owner already authorized X" only goes into a
+  brief with the owner's words already recorded under "Owner decisions" in the state.
+- **Chain deploy commands with `&&`, never `;`.** With `;`, the next step runs even when the
+  previous one failed and republishes the old version.
+- **A prompt tweak to remove a false positive** can knock out a true one. Before accepting it,
+  rerun the positive cases already labeled.
+- **Pending migrations**: compare the directory the runner actually reads with the table of
+  applied migrations; don't assume the path.
