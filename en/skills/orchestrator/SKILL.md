@@ -167,6 +167,10 @@ that cuts the session").
   shows as `0`; never invent a number the state doesn't have. Without the script (Codex, or an
   error), write the line by hand with the same math. At the end of the batch: `metricas.mjs fim`
   (the band goes away).
+- The same script keeps the batch as JSON (`orquestrador/lote@1`, the plugin's `docs/lote-v1.md`)
+  for readers outside the conversation (a host such as Remote Claude). On every front change in the
+  state table: `metricas.mjs frente --nome=<front> --estado=ativa|fila|parada|concluida
+  [--dono=<id>] [--branch=<b>] [--prs=owner/repo#N,...]`. Never write the JSON by hand.
 
 ## Main-session context economy
 

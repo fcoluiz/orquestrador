@@ -159,6 +159,10 @@ só atualiza o dono atual quando o aviso vier de um id novo (`bastao.md`, "Host 
   **estimativa**, não medição. Sucessora ainda trabalhando: passos do último resumo dela. Contador
   zerado aparece como `0`; nunca inventar número que o estado não tem. Sem o script (Codex, ou
   erro), escreva a linha à mão com a mesma conta. No fim do lote: `metricas.mjs fim` (a faixa some).
+- O mesmo script mantém o lote em JSON (`orquestrador/lote@1`, `docs/lote-v1.md` do plugin) para
+  quem lê de fora (um host como o Remote Claude). A cada mudança de frente na tabela do estado:
+  `metricas.mjs frente --nome=<frente> --estado=ativa|fila|parada|concluida [--dono=<id>]
+  [--branch=<b>] [--prs=dono/repo#N,...]`. Nunca escreva o JSON à mão.
 
 ## Economia de contexto da principal
 

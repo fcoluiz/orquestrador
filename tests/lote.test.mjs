@@ -78,3 +78,99 @@ test('as duas edições levam o mesmo metricas.mjs', () => {
   const en = fs.readFileSync(new URL('en/skills/orchestrator/scripts/metricas.mjs', raiz), 'utf8');
   assert.equal(en, pt);
 });
+
+// O escritor: o script, com pasta de configuração temporária, como a principal o roda.
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const SCRIPT = fileURLToPath(new URL('skills/orquestrador/scripts/metricas.mjs', raiz));
+const SHA = 'c6bfd5e0a1b2c3d4e5f60718293a4b5c6d7e8f90';
+
+function principal(id = 'principal-teste') {
+  const config = fs.mkdtempSync(path.join(os.tmpdir(), 'orq-lote-'));
+  const run = (...a) => spawnSync(process.execPath, [SCRIPT, ...a], {
+    encoding: 'utf8', env: { ...process.env, CLAUDE_CONFIG_DIR: config, CLAUDE_CODE_SESSION_ID: id },
+  });
+  const lote = path.join(config, 'orquestrador', 'lotes', `${id}.json`);
+  const registro = path.join(config, 'orquestrador', 'sessoes', `${id}.json`);
+  return { config, run, lote, registro, ler: () => JSON.parse(fs.readFileSync(lote, 'utf8')) };
+}
+
+test('escritor: cada verbo regrava um lote@1 válido; fim apaga', () => {
+  const p = principal();
+  try {
+    assert.equal(p.run('gravar', '--frentes=2', '--sessoes=3', '--pico=120', '--bastao=240:40:12', '--repos=fcoluiz/orquestrador', '--estado=C:/n/estado.md').status, 0);
+    assert.deepEqual(validarLote(p.ler()), []);
+    assert.equal(p.ler().metricas.economia.bastao, 2400);
+
+    const f = p.run('frente', '--nome=formatos', '--estado=ativa', '--dono=local_abc', '--branch=feat/x', '--prs=fcoluiz/Orquestrador#6');
+    assert.equal(f.status, 0, f.stderr);
+    assert.equal(p.run('frente', '--nome=formatos', '--estado=concluida').status, 0, 'opção omitida mantém o valor');
+    assert.equal(p.run('decisao', '--frente=formatos', '--pergunta=Sidecar?', '--opcoes=sim|não').stdout.trim(), 'D1');
+    const ok = p.run('ok-merge', `--linha=ok-merge fcoluiz/orquestrador#6@${'a'.repeat(40)}
+ok-merge fcoluiz/orquestrador#6@${SHA}`);
+    assert.match(ok.stdout, /#6 @c6bfd5e/, 'várias linhas; o mesmo PR fica com o último SHA');
+    assert.equal(ok.status, 0, ok.stderr);
+    // gravar de novo (a principal roda a cada atualização) não perde frentes nem oks
+    assert.equal(p.run('gravar', '--frentes=2', '--sessoes=4', '--prs=1').status, 0);
+
+    const l = p.ler();
+    assert.deepEqual(validarLote(l), []);
+    assert.equal(l.session, 'principal-teste');
+    assert.equal(l.estado, 'C:/n/estado.md');
+    assert.deepEqual(l.repos, ['fcoluiz/orquestrador']);
+    assert.equal(l.frentes.length, 1);
+    assert.deepEqual({ ...l.frentes[0], at: 0 }, { nome: 'formatos', dono: 'local_abc', estado: 'concluida', branch: 'feat/x', prs: ['fcoluiz/orquestrador#6'], at: 0 });
+    assert.deepEqual(l.decisoes.map((d) => d.id), ['D1']);
+    assert.deepEqual(l.oksMerge.map((o) => [o.repo, o.pr, o.sha]), [['fcoluiz/orquestrador', 6, SHA]]);
+    assert.equal(l.metricas.sessoes, 4);
+
+    assert.equal(p.run('decidiu', '--id=D1').status, 0);
+    assert.deepEqual(p.ler().decisoes, []);
+
+    // O registro segue o contrato de sempre: `at` recente e a faixa responde.
+    assert.ok(Date.now() - JSON.parse(fs.readFileSync(p.registro, 'utf8')).at < 60000);
+    assert.match(p.run('faixa', '--session=principal-teste').stdout, /"text"/);
+
+    assert.equal(p.run('fim').status, 0);
+    assert.ok(!fs.existsSync(p.lote) && !fs.existsSync(p.registro));
+  } finally {
+    fs.rmSync(p.config, { recursive: true, force: true });
+  }
+});
+
+test('escritor: entrada fora do formato é recusada e não toca o lote', () => {
+  const p = principal();
+  try {
+    assert.notEqual(p.run('frente', '--nome=x', '--estado=ativa').status, 0, 'sem registro não há lote');
+    assert.equal(p.run('gravar', '--frentes=1').status, 0);
+    const antes = fs.readFileSync(p.lote, 'utf8');
+    for (const args of [
+      ['frente', '--nome=x', '--estado=feita'],
+      ['frente', '--nome=x', '--estado=ativa', '--prs=orquestrador#6'],
+      ['frente', '--nome=x', '--estado=ativa', '--branch=a b'],
+      ['frente', '--estado=ativa'],
+      ['ok-merge', '--linha=ok-merge fcoluiz/orquestrador#6@c6bfd5e0a1b2'],
+      ['ok-merge', `--linha=pode mesclar ok-merge fcoluiz/orquestrador#6@${SHA}`],
+    ]) {
+      assert.equal(p.run(...args).status, 1, args.join(' '));
+      assert.equal(fs.readFileSync(p.lote, 'utf8'), antes, args.join(' '));
+    }
+  } finally {
+    fs.rmSync(p.config, { recursive: true, force: true });
+  }
+});
+
+test('escritor: o lote não entra na varredura de outras principais (--repos em comum)', () => {
+  const a = principal('principal-a');
+  try {
+    assert.equal(a.run('gravar', '--repos=fcoluiz/orquestrador').status, 0);
+    assert.deepEqual(fs.readdirSync(path.join(a.config, 'orquestrador', 'sessoes')), ['principal-a.json']);
+    const faixa = JSON.parse(a.run('faixa', '--session=principal-a').stdout);
+    assert.equal(faixa.outroLote, '', 'o próprio lote@1 não pode parecer outra principal');
+  } finally {
+    fs.rmSync(a.config, { recursive: true, force: true });
+  }
+});
