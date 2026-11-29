@@ -17,6 +17,8 @@ Observados na prática no app Claude desktop (aba Code), em novembro de 2026. Re
 | Cards `own_initiative` expiram em 7 dias. | Registrar o `task_id` no estado do lote. |
 | Falta de crédito, limite de sessão ("session limit · resets …") e reinício do app derrubam **todas** as filhas ao mesmo tempo, sem aviso à principal. | Antes de abrir várias filhas, conferir crédito e limite. A cada rodada, `ListAgents`/`get_session` em todas as filhas; a que sumiu é reaberta como v2 a partir do worktree (git status/log), não do zero. |
 | No Remote Claude, `SendMessage` da filha para o **id** da principal volta "not reachable", e o `ListAgents` só mostra **nomes** (`<projeto>-NN [ref]`), sem id de sessão. Visto em 2026-11-28: a filha terminou e não conseguiu avisar. | O brief leva também o **nome** da principal como aparece no `ListAgents` (a principal roda `ListAgents`, que mostra o próprio nome na primeira linha). A filha manda para esse nome. Se nem assim chegar, ela deixa o resumo no relatório e na última resposta; o aviso de fim de turno chega à principal mesmo assim. |
+| No Remote Claude, filha **ociosa** não aparece no `ListAgents`, e `SendMessage` pelo id dá "not reachable". | Continuar uma frente com a resposta do dono: subagente no worktree da frente, ou sessão nova com o brief e o relatório. |
+| O Remote Claude pode cortar a filha por contexto sozinho (`CONTEXT_TOOLS_HOST_CONTINUATION=1` no ambiente): abre a sucessora no fim de um turno com o mesmo pai, cwd, modelo, esforço e modo, e arquiva a antecessora depois. A principal não é cortada. | Sem card "(cont.)" para essas filhas: `bastao.md`, "Host que corta a sessão". |
 
 ## Experimental (opcional, não confirmado): continuação sem mensagem do dono
 

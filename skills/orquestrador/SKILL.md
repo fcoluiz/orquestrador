@@ -109,6 +109,8 @@ Peça ao dono para **não** clicar nos cards: a principal inicia (se ele clicar,
 principal e ela segue o mesmo protocolo).
 Experimental (opcional) para iniciar a "(cont.)" sem esperar mensagem do dono: `limites-do-app.md`,
 seção "Experimental". Recusado → o card acima, sem mudança.
+Filha cujo host corta a sessão sozinho (`CONTEXT_TOOLS_HOST_CONTINUATION=1`): sem card; a principal
+só atualiza o dono atual quando o aviso vier de um id novo (`bastao.md`, "Host que corta a sessão").
 
 ## Rodada da principal (todo turno)
 
@@ -150,7 +152,8 @@ seção "Experimental". Recusado → o card acima, sem mudança.
   estado. Sempre que a seção mudar, gere a linha pelo script, que também alimenta a faixa acima do
   prompt (quando a skill vem pelo plugin):
   `node "<pasta da skill>/scripts/metricas.mjs" gravar --frentes=N --sessoes=X --reaproveitadas=Y
-  --subagentes=W --prs=P --pico=M --bastao=ENTREGA:INICIO:PASSOS` (um `--bastao` por passagem, em k).
+  --subagentes=W --prs=P --pico=M --bastao=ENTREGA:INICIO:PASSOS` (um `--bastao` por passagem, em k;
+  o corte do host conta quando houver os dois números).
   Economia estimada = `(Y + W) × 85` (piso de sessão nova evitado) + `Σ (entrega − início da
   sucessora) × passos da sucessora` (contexto que deixou de ser relido a cada passo). É
   **estimativa**, não medição. Sucessora ainda trabalhando: passos do último resumo dela. Contador

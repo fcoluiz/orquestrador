@@ -7,6 +7,20 @@ de "(cont.)" pendente.
 "Passo" = antes de cada commit, push, abertura de PR ou resposta à principal, e no início de todo
 turno (inclusive quando chega mensagem). Em cada um desses pontos a sessão relê o cabeçalho.
 
+## Host que corta a sessão
+
+Se o ambiente tem `CONTEXT_TOOLS_HOST_CONTINUATION=1` (ou o host avisa), o host abre a sucessora
+sozinho no fim de um turno: este protocolo **não** vale.
+
+- Filha: não grava nota de bastão nem espera card "(cont.)". Atualiza o relatório em arquivo a cada
+  ponto limpo (commit, teste), porque o corte pode vir no fim de qualquer turno, e reporta pela
+  última resposta do turno. Avisa no primeiro retorno: `host corta`.
+- Sucessora aberta pelo host: continua a frente com o mesmo brief (o host passa o handoff), no
+  mesmo worktree, a partir do relatório e do git.
+- Principal: sem card "(cont.)" para essa frente. Aviso de fim de turno vindo de um id novo da
+  frente → atualiza "dono atual" no estado (a sucessora herda o pai, então segue filha da
+  principal). Com contexto de entrega e de início conhecidos, conta como passagem no `--bastao`.
+
 ## Arquivos (na pasta de notas do lote, caminho absoluto definido pela principal)
 
 - `handoff-<frente>.md` — cabeçalho + nota. Só a **principal** altera o cabeçalho depois de criado.

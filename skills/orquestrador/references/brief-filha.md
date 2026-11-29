@@ -35,7 +35,8 @@ Regras:
   leitura com offset/limite), saídas com `--oneline`/`--short`/`--jq`/`| tail -n 40`, testes
   trazendo só o resumo e as falhas. Varredura ampla ou log longo → subagente que devolve a conclusão.
 - Em ~200k de contexto: protocolo do bastão (não siga a oferta do hook de nova sessão). Nunca use
-  `/compact`: filha sempre continua numa sessão nova.
+  `/compact`: filha sempre continua numa sessão nova. Com `CONTEXT_TOOLS_HOST_CONTINUATION=1` no
+  ambiente: só a seção "Host que corta a sessão" do bastao.md.
 - Toda mensagem à principal começa com UMA linha `[<frente>] <tipo> — <o que precisa ou o que
   houve>`, tipo = `pronto` | `bastão` | `pergunta` | `bloqueio` | `andamento`. O aviso que chega à
   principal pode vir cortado em ~400 caracteres: o essencial vai nessa linha; detalhe depois.
