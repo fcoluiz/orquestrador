@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.11.0] — 2026-11-29
 
 ### Added
 - `orquestrador/lote@1`: `metricas.mjs` also writes the batch as versioned JSON to
