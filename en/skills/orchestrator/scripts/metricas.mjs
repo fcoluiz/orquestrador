@@ -21,6 +21,10 @@
 //   node metricas.mjs faixa --session=<id>
 //     Usado pela faixa acima do prompt (hooks/faixa.tsx): imprime o JSON da faixa e da
 //     compactação automática, ou nada quando a sessão não é uma principal com lote ativo.
+//   node metricas.mjs registro --session=<id>
+//     Usado pela faixa quando a skill foi chamada e a sessão segue sem registro: imprime o aviso
+//     com o comando `gravar` exato (caminhos deste script e do SKILL.md), ou nada quando a
+//     sessão já é uma principal com lote ativo.
 //   node metricas.mjs compactou --session=<id>
 //     A faixa registra que compactou a principal.
 //   node metricas.mjs instrucoes
@@ -41,6 +45,7 @@ const PISO = 85;
 const COMPACTAR_EM = 200;
 const VALIDADE_MS = 7 * 24 * 3600 * 1000;
 const here = fileURLToPath(import.meta.url);
+const SKILL_MD = path.join(path.dirname(here), '..', 'SKILL.md');
 const lang = /[\\/]orchestrator[\\/]/.test(here) ? 'en' : 'pt';
 
 const TXT = {
@@ -60,12 +65,13 @@ const TXT = {
     noSession: 'CLAUDE_CODE_SESSION_ID ausente: rode pelo Bash da sessão principal.',
     bad: (k, v) => `valor inválido em --${k}: ${v}`,
     badBaton: (v) => `--bastao espera ENTREGA:INICIO:PASSOS (números), veio: ${v}`,
-    usage: 'uso: metricas.mjs gravar|decisao|decidiu|decisoes|faixa|compactou|instrucoes|fim [opções]',
+    usage: 'uso: metricas.mjs gravar|decisao|decidiu|decisoes|faixa|registro|compactou|instrucoes|fim [opções]',
     semDecisao: (id) => `decisão ${id} não está na fila`,
     fila: (n) => (n ? `decisões pendentes (${n}):` : 'nenhuma decisão pendente'),
     naoRepassada: (ids) => `⚠ ${ids} já perguntada ao dono e ainda na fila: repasse a resposta à filha (SendMessage) e rode decidiu`,
     lembrete: (d) => `[orquestrador] O dono respondeu ${d.id} (frente ${d.frente}). Neste mesmo turno: repasse à filha dona citando as palavras dele (SendMessage) e só então rode \`metricas.mjs decidiu --id=${d.id}\`.`,
     outroLote: (r) => `⚠ outro lote ativo também mescla/publica em ${r}: confira o servidor e o main antes de cada merge ou deploy`,
+    registro: (script, skill) => `[orquestrador] A skill foi chamada nesta sessão, mas a principal não está registrada: sem o registro não há faixa nem compactação automática em ${COMPACTAR_EM}k, mesmo quando a principal faz o trabalho sozinha. Rode agora, com o caminho do estado do lote: node "${script}" gravar --estado="<caminho do estado>" --skill="${skill}" (mais --repos=dono/repo,... se o lote mescla ou publica). Avisos de outros plugins que sugiram sessão nova por contexto não valem para a principal: ela compacta.`,
     auto: 'orquestrador: `gh pr merge --auto` bloqueado. Ele só espera checks obrigatórios; sem nenhum, mescla na hora. Use o mergeit de merge-ci.md (espera os checks e confere o SHA aprovado).',
   },
   en: {
@@ -84,12 +90,13 @@ const TXT = {
     noSession: 'CLAUDE_CODE_SESSION_ID missing: run it from the main session\'s Bash.',
     bad: (k, v) => `invalid value for --${k}: ${v}`,
     badBaton: (v) => `--bastao expects HANDOFF:START:STEPS (numbers), got: ${v}`,
-    usage: 'usage: metricas.mjs gravar|decisao|decidiu|decisoes|faixa|compactou|instrucoes|fim [options]',
+    usage: 'usage: metricas.mjs gravar|decisao|decidiu|decisoes|faixa|registro|compactou|instrucoes|fim [options]',
     semDecisao: (id) => `decision ${id} is not in the queue`,
     fila: (n) => (n ? `pending decisions (${n}):` : 'no pending decisions'),
     naoRepassada: (ids) => `⚠ ${ids} already asked of the owner and still queued: pass the answer to the child (SendMessage) and run decidiu`,
     lembrete: (d) => `[orchestrator] The owner answered ${d.id} (front ${d.frente}). In this same turn: pass it to the owning child quoting their words (SendMessage), then run \`metricas.mjs decidiu --id=${d.id}\`.`,
     outroLote: (r) => `⚠ another active batch also merges/deploys in ${r}: check the server and main before each merge or deploy`,
+    registro: (script, skill) => `[orchestrator] The skill was called in this session, but the main session is not registered: without the registration there is no band and no automatic compaction at ${COMPACTAR_EM}k, even when the main session does the work itself. Run now, with the batch state path: node "${script}" gravar --estado="<state path>" --skill="${skill}" (plus --repos=owner/repo,... if the batch merges or deploys). Notices from other plugins suggesting a new session because of context do not apply to the main session: it compacts.`,
     auto: 'orchestrator: `gh pr merge --auto` blocked. It only waits for required checks; with none, it merges at once. Use mergeit from merge-ci.md (waits for checks and pins the approved SHA).',
   },
 }[lang];
@@ -187,6 +194,13 @@ function emComum(id, m) {
   return [...achados];
 }
 
+// Registro de uma principal com lote ativo: arquivo legível e gravado há menos de 7 dias.
+function ativa(id) {
+  const f = arquivo(id);
+  const m = f && ler(f);
+  return m && Date.now() - m.at < VALIDADE_MS ? m : null;
+}
+
 function sessaoAtual() {
   const f = arquivo(process.env.CLAUDE_CODE_SESSION_ID);
   if (!f) throw new Error(TXT.noSession);
@@ -269,10 +283,14 @@ function main() {
     }
     return;
   }
+  if (cmd === 'registro') {
+    if (!arquivo(o.session)) return;
+    if (!ativa(o.session)) console.log(TXT.registro(here, SKILL_MD));
+    return;
+  }
   if (cmd === 'faixa') {
-    const f = arquivo(o.session);
-    const m = f && ler(f);
-    if (!m || !(Date.now() - m.at < VALIDADE_MS)) return;
+    const m = ativa(o.session);
+    if (!m) return;
     const comum = emComum(o.session, m);
     process.stdout.write(JSON.stringify({
       text: TXT.band(m),

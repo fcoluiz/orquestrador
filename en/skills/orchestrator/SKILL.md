@@ -29,6 +29,10 @@ in every brief.
    `--repos=owner/repo,...` with the repositories where the batch will merge or deploy: if another
    active main session registered any of them, the plugin warns the main session, and before each merge or deploy
    there the main session checks main and the server (`merge-ci.md`).
+   **Without this registration there is no band and no automatic compaction**, also when the main
+   session does the work itself, without opening children. With the plugin, if the skill was called
+   and the session is still unregistered at the end of the second turn, the main session gets the
+   exact command once.
 2. Suggest the `permissions.md` allowlist to the owner if it is not applied yet (apply only with ok).
 3. Split into **independent** fronts (not touching the same files). Dependent fronts branch off the
    other's branch; record it in the dependency table.
@@ -188,6 +192,8 @@ peak 450k), and the bulk came from `git`/`gh` output and repeated archiving, not
   band compacts it by itself at the end of the turn in which the main session crosses the limit,
   with instructions that keep the state and skill paths. Without the plugin (Codex, manual copy),
   ask the owner to type `/compact` followed by the text of `metricas.mjs instrucoes`.
+- Notices from **other plugins** suggesting a new session because of context (e.g. the
+  context-tools handoff) do not apply to the main session either: it ignores them and compacts.
 - Only **children** never compact: at ~200k they hand off the baton (`baton.md`).
 - Recovery (last resort, main session stuck): a new main session reads the batch state; the old children
   keep running, but their end-of-turn notices don't reach the new one — the new main session asks
