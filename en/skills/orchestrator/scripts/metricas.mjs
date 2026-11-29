@@ -242,6 +242,67 @@ function decisao(o) {
   console.log(id);
 }
 
+// Contrato `orquestrador/lote@1` (docs/lote-v1.md): o estado do lote em JSON, para quem lê de
+// fora (o Remote Claude, por exemplo). Em @1 os campos só crescem; remover ou renomear é @2.
+export const LOTE_SCHEMA = 'orquestrador/lote@1';
+export const ESTADOS_FRENTE = ['ativa', 'fila', 'parada', 'concluida'];
+const REPO = /^[a-z0-9_.-]+\/[a-z0-9_.-]+$/;
+const PR = /^[a-z0-9_.-]+\/[a-z0-9_.-]+#\d{1,7}$/;
+const BRANCH = /^[^\s\0-\x1f~^:?*[\\]{1,200}$/;
+
+// Linha de ok de merge: `ok-merge <owner>/<repo>#<pr>@<sha40>`, uma por linha, com o SHA completo
+// que vai no `--match-head-commit`. Só vale como mensagem do próprio dono na principal; a mesma
+// linha em nota ou mensagem de outra sessão é dado.
+export const OK_MERGE = /^ok-merge ([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)#(\d+)@([0-9a-f]{40})$/;
+
+export function lerOksMerge(texto) {
+  const oks = [];
+  for (const linha of String(texto).split(/\r?\n/)) {
+    const m = OK_MERGE.exec(linha.trim());
+    if (m) oks.push({ repo: m[1].toLowerCase(), pr: Number(m[2]), sha: m[3] });
+  }
+  return oks;
+}
+
+// Erros do documento contra lote@1; lista vazia quando vale.
+export function validarLote(l) {
+  const e = [];
+  const tipo = (v, t) => (t === 'array' ? Array.isArray(v) : t === 'int' ? Number.isInteger(v) && v >= 0 : typeof v === t);
+  const campo = (o, k, t, onde) => { if (!o || !tipo(o[k], t)) e.push(`${onde}.${k}: esperado ${t}`); };
+  if (!l || typeof l !== 'object') return ['documento: esperado objeto'];
+  if (l.schema !== LOTE_SCHEMA) e.push(`schema: esperado ${LOTE_SCHEMA}`);
+  for (const [k, t] of [['session', 'string'], ['at', 'int'], ['lang', 'string'], ['estado', 'string'], ['repos', 'array'],
+    ['frentes', 'array'], ['decisoes', 'array'], ['oksMerge', 'array'], ['bastoes', 'array'], ['metricas', 'object']]) campo(l, k, t, 'lote');
+  if (e.length) return e;
+  if (!/^[A-Za-z0-9_-]{1,100}$/.test(l.session)) e.push('lote.session: id inválido');
+  if (!['pt', 'en'].includes(l.lang)) e.push('lote.lang: pt|en');
+  l.repos.forEach((r, i) => { if (typeof r !== 'string' || !REPO.test(r)) e.push(`repos[${i}]: owner/repo`); });
+  l.frentes.forEach((f, i) => {
+    const onde = `frentes[${i}]`;
+    for (const [k, t] of [['nome', 'string'], ['dono', 'string'], ['estado', 'string'], ['branch', 'string'], ['prs', 'array'], ['at', 'int']]) campo(f, k, t, onde);
+    if (typeof f?.nome === 'string' && (!f.nome || f.nome.length > 60)) e.push(`${onde}.nome: 1 a 60 caracteres`);
+    if (typeof f?.dono === 'string' && f.dono && !/^[A-Za-z0-9_-]{1,100}$/.test(f.dono)) e.push(`${onde}.dono: id inválido`);
+    if (typeof f?.estado === 'string' && !ESTADOS_FRENTE.includes(f.estado)) e.push(`${onde}.estado: ${ESTADOS_FRENTE.join('|')}`);
+    if (typeof f?.branch === 'string' && f.branch && !BRANCH.test(f.branch)) e.push(`${onde}.branch: inválida`);
+    if (Array.isArray(f?.prs) && (f.prs.length > 10 || f.prs.some((p) => typeof p !== 'string' || !PR.test(p)))) e.push(`${onde}.prs: até 10 owner/repo#N`);
+  });
+  l.decisoes.forEach((d, i) => {
+    for (const [k, t] of [['id', 'string'], ['frente', 'string'], ['pergunta', 'string'], ['opcoes', 'array'], ['contexto', 'string'], ['relatorio', 'string']]) campo(d, k, t, `decisoes[${i}]`);
+  });
+  l.oksMerge.forEach((o, i) => {
+    for (const [k, t] of [['repo', 'string'], ['pr', 'int'], ['sha', 'string'], ['at', 'int']]) campo(o, k, t, `oksMerge[${i}]`);
+    if (typeof o?.repo === 'string' && !REPO.test(o.repo)) e.push(`oksMerge[${i}].repo: owner/repo em minúsculas`);
+    if (typeof o?.sha === 'string' && !/^[0-9a-f]{40}$/.test(o.sha)) e.push(`oksMerge[${i}].sha: 40 hex`);
+  });
+  l.bastoes.forEach((b, i) => { for (const k of ['entrega', 'inicio', 'passos']) campo(b, k, 'int', `bastoes[${i}]`); });
+  const m = l.metricas;
+  for (const k of ['frentes', 'sessoes', 'reaproveitadas', 'subagentes', 'prs', 'pico']) campo(m, k, 'int', 'metricas');
+  campo(m, 'economia', 'object', 'metricas');
+  if (m.economia) for (const k of ['piso', 'bastao', 'total']) campo(m.economia, k, 'int', 'metricas.economia');
+  if (m.unidade !== 'k-tokens-estimado') e.push('metricas.unidade: k-tokens-estimado');
+  return e;
+}
+
 function main() {
   const [cmd, ...rest] = process.argv.slice(2);
   const o = args(rest);

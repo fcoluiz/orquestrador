@@ -226,7 +226,9 @@ example, so as not to suggest a new session because of context to it, since it c
 - Or: `node "<skill folder>/scripts/metricas.mjs" faixa --session=<session_id>` prints a JSON only
   for an active main session, and nothing otherwise (exit 0 in both cases).
 
-The file's other fields are internal and may change.
+The file's other fields are internal and may change. To read the batch (fronts, decisions, merge
+oks, metrics), the versioned contract is `orquestrador/lote@1`, in
+[`docs/lote-v1.md`](docs/lote-v1.md) (Portuguese), together with the `ok-merge` approval line.
 
 ## Limitations
 
