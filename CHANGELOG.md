@@ -13,6 +13,10 @@
   ("not reachable" by id), so a front continues with the owner's answer through a subagent in its
   worktree or a new session; plus the host-cut row.
 - `.gitignore`: `.worktrees/`.
+- Child brief (pt and en) gains a "Topic files" block: `path:line` or symbol, one per line with
+  why, plus the previous front's report section; the child reads those first and explores beyond
+  them only if something is missing. The brief file says how the main session builds the list
+  cheaply (previous report, `git diff --stat` of the base branch, or a read-only explorer subagent).
 
 ## [1.9.1] — 2026-11-29
 
