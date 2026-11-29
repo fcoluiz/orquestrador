@@ -1,0 +1,41 @@
+{
+  "schema": "orquestrador/lote@1",
+  "session": "local_4f1c9a2e",
+  "at": 1764400000000,
+  "lang": "pt",
+  "estado": "C:/Projetos/.claude/orquestrador/lote-2026-11-29/lote-2026-11-29-estado.md",
+  "repos": ["fcoluiz/orquestrador"],
+  "frentes": [
+    {
+      "nome": "formatos-plugins",
+      "dono": "local_9b07d311",
+      "estado": "ativa",
+      "branch": "feat/formatos-2026-11-29",
+      "prs": ["fcoluiz/orquestrador#6"],
+      "at": 1764400000000
+    },
+    { "nome": "tela-lote", "dono": "", "estado": "fila", "branch": "", "prs": [], "at": 1764390000000 }
+  ],
+  "decisoes": [
+    {
+      "id": "D2",
+      "frente": "formatos-plugins",
+      "pergunta": "Sidecar na pasta de configuração?",
+      "opcoes": ["sim", "não"],
+      "contexto": "",
+      "relatorio": ""
+    }
+  ],
+  "oksMerge": [{ "repo": "fcoluiz/orquestrador", "pr": 6, "sha": "c6bfd5e0a1b2c3d4e5f60718293a4b5c6d7e8f90", "at": 1764400000000 }],
+  "bastoes": [{ "entrega": 240, "inicio": 40, "passos": 12 }],
+  "metricas": {
+    "frentes": 2,
+    "sessoes": 3,
+    "reaproveitadas": 1,
+    "subagentes": 2,
+    "prs": 0,
+    "pico": 150,
+    "economia": { "piso": 255, "bastao": 2400, "total": 2655 },
+    "unidade": "k-tokens-estimado"
+  }
+}
