@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.10.0] — 2026-11-29
 
 ### Added
 - Host that cuts the session by context (Remote Claude with `CONTEXT_TOOLS_HOST_CONTINUATION=1`):
