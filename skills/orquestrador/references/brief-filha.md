@@ -18,6 +18,10 @@ Principal: <id local_… da principal> · nome no `ListAgents`: <nome, ex. proje
 Tarefa: <itens do dono, com as palavras dele entre aspas quando forem decisão>.
 Faça: <passos; "diagnóstico com evidência antes de corrigir"; o que medir>.
 
+Arquivos do assunto (leia estes trechos primeiro; explore além só se faltar algo):
+- <caminho:linha ou símbolo> — <3–6 palavras do porquê>
+- [Frente anterior: <pasta de notas>\<frente>-relatorio.md, seção "<seção>"]
+
 Regras:
 - Worktree git próprio em `<repo>/.worktrees/<slug>-<data>` (confira que `.worktrees/` está no
   .gitignore), branch `<tipo>/<slug>` cortada de `origin/<produção>` atualizado. Não toque na
@@ -47,6 +51,12 @@ evidência, o que mudou, testes, o que NÃO foi verificado, migrations e se têm
 8 linhas para a principal por SendMessage, com a última linha `contexto: <~N>k · passos: <N>` (passos = turnos de trabalho desde que
 assumiu a frente).
 ```
+
+**Montar "Arquivos do assunto" sem encher o contexto da principal** (uma linha por arquivo ou
+símbolo, ex. `src/a.ts:120 — valida o token`): primeiro o relatório da frente anterior do mesmo
+assunto (seção "o que mudou"); senão `git diff --stat origin/<produção>...<branch base>` quando a
+frente continua uma branch; senão um subagente explorador só leitura que devolve só a lista no
+formato acima. A principal não abre os arquivos. Sem lista confiável, omita o bloco.
 
 Parâmetros de `start_session`: `initiation` conforme `limites-do-app.md`, `context: "fresh"`,
 `name` curto, `use_worktree: false` quando o workspace não for repo git, `model` e `effort` conforme a

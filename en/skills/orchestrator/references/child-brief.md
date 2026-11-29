@@ -18,6 +18,10 @@ Main session: <local_… id of the main session> · `ListAgents` name: <name, e.
 Task: <the owner's items, with their words in quotes when they are a decision>.
 Do: <steps; "diagnosis with evidence before fixing"; what to measure>.
 
+Topic files (read these sections first; explore beyond them only if something is missing):
+- <path:line or symbol> — <3–6 words on why>
+- [Previous front: <notes folder>/<front>-report.md, section "<section>"]
+
 Rules:
 - Your own git worktree at `<repo>/.worktrees/<slug>-<date>` (check that `.worktrees/` is in
   .gitignore), branch `<type>/<slug>` cut from an updated `origin/<production>`. Don't touch the
@@ -50,6 +54,13 @@ changed, tests, what was NOT verified, migrations and whether they have DROP) + 
 8 lines to the main session by SendMessage, with the last line `context: <~N>k · steps: <N>` (steps = working turns since it
 took over the front).
 ```
+
+**Building "Topic files" without filling the main session's context** (one line per file or
+symbol, e.g. `src/a.ts:120 — validates the token`): first the previous front's report on the same
+topic (the "what changed" section); otherwise `git diff --stat origin/<production>...<base branch>`
+when the front continues a branch; otherwise a read-only explorer subagent that returns only the
+list in the format above. The main session doesn't open the files. With no reliable list, leave
+the block out.
 
 `start_session` parameters: `initiation` per `app-limits.md`, `context: "fresh"`, a short `name`,
 `use_worktree: false` when the workspace is not a git repo, `model` and `effort` per the
