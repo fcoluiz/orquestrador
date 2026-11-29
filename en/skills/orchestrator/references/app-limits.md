@@ -17,6 +17,7 @@ changes.
 | Archiving a session created with the app's worktree deletes the worktree. | Sessions with `use_worktree: false` (git worktree created by the child itself) lose nothing; even so, only archive with the PR merged or the work already delivered. |
 | `own_initiative` cards expire in 7 days. | Record the `task_id` in the batch state. |
 | Running out of credit, hitting the session limit ("session limit · resets …") and an app restart drop **all** children at once, with no notice to the main session. | Before opening several children, check credit and limit. Every round, `ListAgents`/`get_session` on all children; one that vanished is reopened as v2 from its worktree (git status/log), not from scratch. |
+| In Remote Claude, a child's `SendMessage` to the main session's **id** comes back "not reachable", and `ListAgents` shows only **names** (`<project>-NN [ref]`), no session id. Seen on 2026-11-28: the child finished and could not report. | The brief also carries the main session's **name** as `ListAgents` shows it (the main session runs `ListAgents`, whose first line gives its own name). The child sends to that name. If even that fails, it leaves the summary in the report and in its last reply; the end-of-turn notice still reaches the main session. |
 
 ## Experimental (optional, unconfirmed): continuation without an owner message
 

@@ -16,6 +16,7 @@ Observados na prática no app Claude desktop (aba Code), em novembro de 2026. Re
 | Arquivar sessão criada com worktree do app apaga o worktree. | Sessões com `use_worktree: false` (worktree git criado pela própria filha) não perdem nada; mesmo assim, só arquivar com PR mesclado ou trabalho já entregue. |
 | Cards `own_initiative` expiram em 7 dias. | Registrar o `task_id` no estado do lote. |
 | Falta de crédito, limite de sessão ("session limit · resets …") e reinício do app derrubam **todas** as filhas ao mesmo tempo, sem aviso à principal. | Antes de abrir várias filhas, conferir crédito e limite. A cada rodada, `ListAgents`/`get_session` em todas as filhas; a que sumiu é reaberta como v2 a partir do worktree (git status/log), não do zero. |
+| No Remote Claude, `SendMessage` da filha para o **id** da principal volta "not reachable", e o `ListAgents` só mostra **nomes** (`<projeto>-NN [ref]`), sem id de sessão. Visto em 2026-11-28: a filha terminou e não conseguiu avisar. | O brief leva também o **nome** da principal como aparece no `ListAgents` (a principal roda `ListAgents`, que mostra o próprio nome na primeira linha). A filha manda para esse nome. Se nem assim chegar, ela deixa o resumo no relatório e na última resposta; o aviso de fim de turno chega à principal mesmo assim. |
 
 ## Experimental (opcional, não confirmado): continuação sem mensagem do dono
 

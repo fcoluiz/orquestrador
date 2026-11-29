@@ -11,7 +11,7 @@
 ```
 You are a CHILD session of the orchestrator. Read ONLY
 `<absolute path of the skill's references folder>/baton.md` (the rest of the skill is the main session's).
-Main session: <local_… id of the main session>. Batch notes folder: <absolute path>.
+Main session: <local_… id of the main session> · `ListAgents` name: <name, e.g. project-NN> (send to the name if the id does not reach it). Batch notes folder: <absolute path>.
 [Only in a (cont.): your id: <id>. Predecessor: <id>. Note: <path>/handoff-<front>.md —
  follow "Successor" in baton.md before anything else.]
 
