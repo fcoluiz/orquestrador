@@ -204,6 +204,20 @@ brief → trabalho (commit local + relatório) → conferência → PR (seu ok)
 | `references/permissoes.md` | Allowlist sugerida (aplicar só com ok) | principal |
 | `references/armadilhas.md` | Erros vistos na prática | principal |
 
+## Detectar a principal (para outros plugins)
+
+Contrato estável, para um plugin que precise saber se uma sessão é a principal de um lote (por
+exemplo, para não sugerir sessão nova por contexto a ela, que compacta):
+
+- Arquivo `${CLAUDE_CONFIG_DIR:-~/.claude}/orquestrador/sessoes/<session_id>.json`, o mesmo nas
+  duas edições. A sessão é uma principal ativa quando o arquivo existe, é JSON e o campo `at`
+  (milissegundos desde a época, gravado a cada atualização) tem menos de **7 dias**. O fim do lote
+  (`metricas.mjs fim`) apaga o arquivo.
+- Ou: `node "<pasta da skill>/scripts/metricas.mjs" faixa --session=<session_id>` imprime um JSON
+  só para uma principal ativa, e nada nos outros casos (saída 0 nos dois).
+
+Os outros campos do arquivo são internos e podem mudar.
+
 ## Limitações
 
 - Os limites do app foram observados em novembro de 2026 e podem mudar com novas versões. Eles

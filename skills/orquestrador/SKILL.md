@@ -28,6 +28,9 @@ resolve o **caminho absoluto** dessa pasta, grava no estado do lote e o passa em
    `--repos=dono/repo,...` com os repositórios em que o lote vai mesclar ou publicar: se outra
    principal ativa registrou algum deles, o plugin avisa a principal, e antes de cada merge ou deploy nesse
    repositório a principal confere o main e o servidor (`merge-ci.md`).
+   **Sem esse registro não há faixa nem compactação automática**, também quando a principal faz o
+   trabalho ela mesma, sem abrir filhas. Com o plugin, se a skill foi chamada e a sessão segue sem
+   registro ao fim do segundo turno, a principal recebe uma vez o comando exato.
 2. Sugerir ao dono a allowlist de `permissoes.md` se ainda não estiver aplicada (só aplica com ok).
 3. Dividir em frentes **independentes** (sem tocar os mesmos arquivos). Dependentes partem da
    branch da outra; registrar na tabela de dependências.
@@ -182,6 +185,8 @@ saídas de `git`/`gh` e arquivamentos repetidos, não de decisões.
   faixa compacta sozinha ao fim do turno em que a principal passa do limite, com instruções que
   mantêm os caminhos do estado e da skill. Sem o plugin (Codex, cópia manual), pedir ao dono que
   digite `/compact` seguido do texto de `metricas.mjs instrucoes`.
+- Avisos de **outros plugins** que sugiram sessão nova por contexto (ex.: o handoff do
+  context-tools) também não valem para a principal: ela ignora e compacta.
 - Só as **filhas** nunca compactam: em ~200k elas passam o bastão (`bastao.md`).
 - Recuperação (último caso, principal travada): uma nova
   principal lê o estado do lote; as filhas antigas continuam, mas os avisos de fim de turno delas

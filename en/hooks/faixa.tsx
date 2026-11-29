@@ -14,6 +14,10 @@
 // dono: decisão perguntada ou respondida que seguiu na fila no fim do turno, lembrete de repassar a
 // resposta "D3: …" digitada, e outra principal ativa no mesmo repositório (`gravar --repos`).
 // `gh pr merge --auto` é recusado (sem check obrigatório, ele mescla na hora).
+//
+// Esquecimento do registro: se a skill foi chamada nesta sessão e, ao fim do segundo turno, a
+// sessão ainda não é uma principal registrada, a principal recebe uma vez, junto com a próxima
+// mensagem do dono, o comando `gravar` exato (`metricas.mjs registro`).
 import type { EngineInterface, Register } from 'claude-code'
 
 const SCRIPT = 'skills/orchestrator/scripts/metricas.mjs'
@@ -38,6 +42,14 @@ const respondidas = new Set<string>() // ids que o dono já viu perguntados ou r
 let cobrar: string[] = [] // respondidas que seguiam na fila no fim do turno: aviso à principal
 let avisado = '' // último aviso de outro lote já entregue à principal
 
+let chamada = false // a skill do orquestrador foi chamada nesta sessão
+let registrou = false // a sessão já foi vista como principal registrada: não há o que lembrar
+let turnos = 0 // turnos da principal terminados desde a chamada, enquanto sem registro
+let registro = '' // aviso de registro esquecido, à espera da próxima mensagem do dono
+let avisouRegistro = false
+
+const TURNOS_SEM_REGISTRO = 2
+const SKILL = /(^|:)(orquestrador|orchestrator)$/
 const MERGE_AUTO = /\bgh\s+pr\s+merge\b[^\n]*\s--auto\b/
 const ID = /\b(D\d+)\b/
 
@@ -51,8 +63,18 @@ export const register: Register = on => {
   // Os avisos vão para a principal junto com a mensagem do dono, não para a faixa: lembrete de
   // repassar a resposta "D3: …" digitada, decisão perguntada que ficou na fila no turno anterior e
   // outro lote no mesmo repositório (só quando o aviso muda, para não repetir a cada mensagem).
+  on('skill.prompt', ($, e, next) => {
+    if (!e.agentId && SKILL.test(e.skill)) chamada = true
+    return next(e)
+  })
+
   on('prompt.submit', ($, e, next) => {
-    if (e.isMeta || e.command || !faixa) return next(e)
+    if (e.isMeta || e.command) return next(e)
+    if (registro && !avisouRegistro && !registrou) {
+      avisouRegistro = true
+      return next({ ...e, context: [...(e.context ?? []), registro] })
+    }
+    if (!faixa) return next(e)
     const notas: string[] = []
     const ids = [...e.text.matchAll(/\b(D\d+)\s*:/g)].map(m => m[1]).filter(id => faixa?.lembretes?.[id])
     for (const id of ids) {
@@ -117,6 +139,13 @@ async function atualizar($: EngineInterface) {
   if (JSON.stringify(novo) !== JSON.stringify(faixa)) {
     faixa = novo
     $.ui.invalidate('ui.render')
+  }
+  if (novo) {
+    registrou = true
+    registro = ''
+  } else if (chamada && !registrou && !avisouRegistro && !registro && ++turnos >= TURNOS_SEM_REGISTRO) {
+    const r = await rodar($, ['registro', `--session=${sid}`])
+    registro = r.exitCode === 0 ? r.stdout.trim() : ''
   }
   if (novo?.compactarEm) await talvezCompactar($, sid, novo)
 }

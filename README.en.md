@@ -214,6 +214,20 @@ the same files under Portuguese names):
 | `references/permissions.md` | Suggested allowlist (apply only with ok) | main |
 | `references/pitfalls.md` | Pitfalls seen in practice | main |
 
+## Detecting the main session (for other plugins)
+
+Stable contract, for a plugin that needs to know whether a session is a batch's main session (for
+example, so as not to suggest a new session because of context to it, since it compacts):
+
+- File `${CLAUDE_CONFIG_DIR:-~/.claude}/orquestrador/sessoes/<session_id>.json`, the same for both
+  editions. The session is an active main session when the file exists, is JSON and its `at` field
+  (milliseconds since the epoch, written on every update) is less than **7 days** old. The end of the
+  batch (`metricas.mjs fim`) deletes the file.
+- Or: `node "<skill folder>/scripts/metricas.mjs" faixa --session=<session_id>` prints a JSON only
+  for an active main session, and nothing otherwise (exit 0 in both cases).
+
+The file's other fields are internal and may change.
+
 ## Limitations
 
 - The app limits were observed in November 2026 and may change with new versions. They are
