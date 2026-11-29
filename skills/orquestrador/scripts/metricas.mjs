@@ -29,8 +29,16 @@
 //     A faixa registra que compactou a principal.
 //   node metricas.mjs instrucoes
 //     Imprime o texto para `/compact` (sem o plugin, a principal o entrega ao dono).
+//   node metricas.mjs frente --nome=<frente> --estado=ativa|fila|parada|concluida [--dono=<id>]
+//        [--branch=<branch>] [--prs=dono/repo#N,...]
+//     Declara (ou atualiza) uma frente no lote@1; opção omitida mantém o valor anterior.
+//   node metricas.mjs ok-merge --linha="ok-merge dono/repo#N@<sha40>"
+//     Grava na lista fechada o ok do dono que chegou na mensagem DELE (uma ou mais linhas).
 //   node metricas.mjs fim
-//     Apaga o arquivo da sessão (fim do lote): a faixa e a compactação automática param.
+//     Apaga o arquivo da sessão e o lote@1 (fim do lote): a faixa e a compactação automática param.
+//
+// A cada gravação, o estado também vai para `<config>/orquestrador/lotes/<id>.json`, no contrato
+// `orquestrador/lote@1` (docs/lote-v1.md), para quem lê de fora. Ninguém mais muda com isso.
 //
 // Economia estimada (em k):
 //   piso evitado  = (reaproveitadas + subagentes) × 85
@@ -65,7 +73,8 @@ const TXT = {
     noSession: 'CLAUDE_CODE_SESSION_ID ausente: rode pelo Bash da sessão principal.',
     bad: (k, v) => `valor inválido em --${k}: ${v}`,
     badBaton: (v) => `--bastao espera ENTREGA:INICIO:PASSOS (números), veio: ${v}`,
-    usage: 'uso: metricas.mjs gravar|decisao|decidiu|decisoes|faixa|registro|compactou|instrucoes|fim [opções]',
+    usage: 'uso: metricas.mjs gravar|decisao|decidiu|decisoes|frente|ok-merge|faixa|registro|compactou|instrucoes|fim [opções]',
+    semRegistro: 'sessão sem registro de principal: rode gravar antes',
     semDecisao: (id) => `decisão ${id} não está na fila`,
     fila: (n) => (n ? `decisões pendentes (${n}):` : 'nenhuma decisão pendente'),
     naoRepassada: (ids) => `⚠ ${ids} já perguntada ao dono e ainda na fila: repasse a resposta à filha (SendMessage) e rode decidiu`,
@@ -90,7 +99,8 @@ const TXT = {
     noSession: 'CLAUDE_CODE_SESSION_ID missing: run it from the main session\'s Bash.',
     bad: (k, v) => `invalid value for --${k}: ${v}`,
     badBaton: (v) => `--bastao expects HANDOFF:START:STEPS (numbers), got: ${v}`,
-    usage: 'usage: metricas.mjs gravar|decisao|decidiu|decisoes|faixa|registro|compactou|instrucoes|fim [options]',
+    usage: 'usage: metricas.mjs gravar|decisao|decidiu|decisoes|frente|ok-merge|faixa|registro|compactou|instrucoes|fim [options]',
+    semRegistro: 'session not registered as main: run gravar first',
     semDecisao: (id) => `decision ${id} is not in the queue`,
     fila: (n) => (n ? `pending decisions (${n}):` : 'no pending decisions'),
     naoRepassada: (ids) => `⚠ ${ids} already asked of the owner and still queued: pass the answer to the child (SendMessage) and run decidiu`,
@@ -115,6 +125,11 @@ function arquivo(id) {
   return path.join(dir(), `${id}.json`);
 }
 
+// lote@1 da mesma sessão: outra pasta, para não se misturar aos registros que `emComum` varre.
+function arquivoDoLote(f) {
+  return path.join(path.dirname(dir()), 'lotes', path.basename(f));
+}
+
 function ler(f) {
   try {
     return JSON.parse(fs.readFileSync(f, 'utf8'));
@@ -126,7 +141,7 @@ function ler(f) {
 function args(argv) {
   const out = { bastao: [] };
   for (const a of argv) {
-    const m = /^--([a-z-]+)(?:=(.*))?$/.exec(a);
+    const m = /^--([a-z-]+)(?:=([\s\S]*))?$/.exec(a);
     if (!m) continue;
     if (m[1] === 'bastao') out.bastao.push(m[2] ?? '');
     else out[m[1]] = m[2] ?? '';
@@ -210,6 +225,83 @@ function sessaoAtual() {
 function salvar(f, m) {
   fs.mkdirSync(dir(), { recursive: true });
   fs.writeFileSync(f, JSON.stringify(m, null, 2));
+  gravarLote(f, m);
+}
+
+// O registro em lote@1. Só grava documento válido: um erro aqui vai para o stderr e nunca impede
+// o registro (a faixa e a compactação dependem dele, não do lote).
+export function montarLote(id, m) {
+  const n = (v) => (Number.isInteger(v) && v >= 0 ? v : 0);
+  const eco = m.economia || {};
+  return {
+    schema: LOTE_SCHEMA,
+    session: id,
+    at: n(m.at),
+    lang: m.lang === 'en' ? 'en' : 'pt',
+    estado: m.estado || '',
+    repos: m.repos || [],
+    frentes: m.frentesLote || [],
+    decisoes: (m.decisoes || []).map((d) => ({
+      id: d.id, frente: d.frente, pergunta: d.pergunta, opcoes: d.opcoes || [], contexto: d.contexto || '', relatorio: d.relatorio || '',
+    })),
+    oksMerge: m.oksMerge || [],
+    bastoes: m.bastoes || [],
+    metricas: {
+      frentes: n(m.frentes), sessoes: n(m.sessoes), reaproveitadas: n(m.reaproveitadas), subagentes: n(m.subagentes),
+      prs: n(m.prs), pico: n(m.pico),
+      economia: { piso: n(eco.piso), bastao: n(eco.bastao), total: n(eco.total) },
+      unidade: 'k-tokens-estimado',
+    },
+  };
+}
+
+function gravarLote(f, m) {
+  const l = montarLote(path.basename(f, '.json'), m);
+  const erros = validarLote(l);
+  if (erros.length) {
+    console.error(`lote@1 não gravado: ${erros.join('; ')}`);
+    return;
+  }
+  const destino = arquivoDoLote(f);
+  fs.mkdirSync(path.dirname(destino), { recursive: true });
+  fs.writeFileSync(destino, JSON.stringify(l, null, 2));
+}
+
+function frente(o) {
+  const f = sessaoAtual();
+  const m = ler(f);
+  if (!m) throw new Error(TXT.semRegistro);
+  const nome = texto(o, 'nome', 60, true);
+  const lista = m.frentesLote || [];
+  const antes = lista.find((x) => x.nome === nome) || { nome, dono: '', estado: 'ativa', branch: '', prs: [] };
+  const fr = {
+    nome,
+    dono: o.dono !== undefined ? texto(o, 'dono', 100) : antes.dono,
+    estado: o.estado !== undefined ? o.estado : antes.estado,
+    branch: o.branch !== undefined ? texto(o, 'branch', 200) : antes.branch,
+    prs: o.prs !== undefined ? o.prs.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean) : antes.prs,
+    at: Date.now(),
+  };
+  const erros = validarLote({ ...montarLote('x', m), frentes: [fr] }).filter((x) => x.startsWith('frentes['));
+  if (erros.length) throw new Error(TXT.bad('frente', erros.join('; ')));
+  m.frentesLote = [...lista.filter((x) => x.nome !== nome), fr];
+  m.at = Date.now();
+  salvar(f, m);
+}
+
+function okMerge(o) {
+  const f = sessaoAtual();
+  const m = ler(f);
+  if (!m) throw new Error(TXT.semRegistro);
+  const oks = lerOksMerge(o.linha ?? '');
+  if (!oks.length) throw new Error(TXT.bad('linha', (o.linha ?? '').slice(0, 80)));
+  const at = Date.now();
+  let lista = m.oksMerge || [];
+  for (const ok of oks) lista = [...lista.filter((x) => !(x.repo === ok.repo && x.pr === ok.pr)), { ...ok, at }];
+  m.oksMerge = lista;
+  m.at = at;
+  salvar(f, m);
+  for (const ok of oks) console.log(`${ok.repo}#${ok.pr} @${ok.sha}`);
 }
 
 // Fila de decisões do dono: a principal registra o que um retorno de filha pede a ele e, no fim
@@ -318,11 +410,15 @@ function main() {
     m.repos = o.repos !== undefined ? listaRepos(o.repos) : antes.repos || [];
     m.decisoes = antes.decisoes || [];
     m.proxDecisao = antes.proxDecisao || 1;
+    m.frentesLote = antes.frentesLote || [];
+    m.oksMerge = antes.oksMerge || [];
     salvar(f, { v: 2, lang, at: Date.now(), ...m });
     console.log(TXT.line(m));
     return;
   }
   if (cmd === 'decisao') return decisao(o);
+  if (cmd === 'frente') return frente(o);
+  if (cmd === 'ok-merge') return okMerge(o);
   if (cmd === 'decidiu') {
     const f = sessaoAtual();
     const m = ler(f) || {};
@@ -384,6 +480,7 @@ function main() {
   if (cmd === 'fim') {
     const f = arquivo(process.env.CLAUDE_CODE_SESSION_ID);
     if (f && fs.existsSync(f)) fs.unlinkSync(f);
+    if (f && fs.existsSync(arquivoDoLote(f))) fs.unlinkSync(arquivoDoLote(f));
     return;
   }
   throw new Error(TXT.usage);

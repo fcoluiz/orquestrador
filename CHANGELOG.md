@@ -1,5 +1,17 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- `orquestrador/lote@1`: `metricas.mjs` also writes the batch as versioned JSON to
+  `<config>/orquestrador/lotes/<session>.json` (fronts, decisions, merge oks, batons, metrics),
+  validated before every write and removed by `fim`. Spec in `docs/lote-v1.md`, locked by
+  `tests/lote.test.mjs` (`node --test tests/lote.test.mjs`). New verbs `frente` (declare a front)
+  and `ok-merge` (record an `ok-merge <owner>/<repo>#<pr>@<sha40>` line from the owner's own
+  message). `merge-ci.md` / SKILL.md (pt and en) document the line: same closed list, full SHA,
+  never valid from another session's message or a note. Nothing changes for anyone who does not
+  read the file; the registry contract (`sessoes/<id>.json`, `at`) is unchanged.
+
 ## [1.10.0] — 2026-11-29
 
 ### Added
