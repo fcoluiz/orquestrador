@@ -1,5 +1,19 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- Host that cuts the session by context (Remote Claude with `CONTEXT_TOOLS_HOST_CONTINUATION=1`):
+  `bastao.md` / `baton.md` gain a section — the child skips the baton protocol, keeps the report
+  file current at every clean point and reports through its last reply; the main session proposes
+  no "(cont.)" card, updates the current owner when the notice comes from a new id, and counts the
+  cut in `--bastao` when handoff and start context are known. SKILL.md and the child brief (pt and
+  en) point to it.
+- `limites-do-app.md` / `app-limits.md`: an idle Remote Claude child is not in `ListAgents`
+  ("not reachable" by id), so a front continues with the owner's answer through a subagent in its
+  worktree or a new session; plus the host-cut row.
+- `.gitignore`: `.worktrees/`.
+
 ## [1.9.1] — 2026-11-29
 
 ### Changed

@@ -8,6 +8,20 @@ has at most one pending "(cont.)" card.
 every turn (including when a message arrives). At each of these points the session re-reads the
 header.
 
+## Host that cuts the session
+
+If the environment has `CONTEXT_TOOLS_HOST_CONTINUATION=1` (or the host says so), the host opens
+the successor by itself at the end of a turn: this protocol does **not** apply.
+
+- Child: writes no baton note and waits for no "(cont.)" card. Updates the report file at every
+  clean point (commit, test), because the cut may come at the end of any turn, and reports through
+  the turn's last reply. Says in its first report: `host cuts`.
+- Successor opened by the host: continues the front with the same brief (the host passes the
+  handoff), in the same worktree, from the report and git.
+- Main session: no "(cont.)" card for that front. End-of-turn notice from a new id of the front →
+  update "current owner" in the state (the successor inherits the parent, so it is still the main
+  session's child). With handoff and start context known, count it as a handoff in `--bastao`.
+
 ## Files (in the batch's notes folder, absolute path set by the main session)
 
 - `handoff-<front>.md` — header + note. Only the **main session** changes the header after it is

@@ -18,6 +18,8 @@ changes.
 | `own_initiative` cards expire in 7 days. | Record the `task_id` in the batch state. |
 | Running out of credit, hitting the session limit ("session limit · resets …") and an app restart drop **all** children at once, with no notice to the main session. | Before opening several children, check credit and limit. Every round, `ListAgents`/`get_session` on all children; one that vanished is reopened as v2 from its worktree (git status/log), not from scratch. |
 | In Remote Claude, a child's `SendMessage` to the main session's **id** comes back "not reachable", and `ListAgents` shows only **names** (`<project>-NN [ref]`), no session id. Seen on 2026-11-28: the child finished and could not report. | The brief also carries the main session's **name** as `ListAgents` shows it (the main session runs `ListAgents`, whose first line gives its own name). The child sends to that name. If even that fails, it leaves the summary in the report and in its last reply; the end-of-turn notice still reaches the main session. |
+| In Remote Claude, an **idle** child does not show in `ListAgents`, and `SendMessage` by id gives "not reachable". | To continue a front with the owner's answer: a subagent in the front's worktree, or a new session with the brief and the report. |
+| Remote Claude may cut a child by context on its own (`CONTEXT_TOOLS_HOST_CONTINUATION=1` in the environment): it opens the successor at the end of a turn with the same parent, cwd, model, effort and mode, and archives the predecessor afterwards. The main session is not cut. | No "(cont.)" card for those children: `baton.md`, "Host that cuts the session". |
 
 ## Experimental (optional, unconfirmed): continuation without an owner message
 

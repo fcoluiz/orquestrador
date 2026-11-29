@@ -115,6 +115,9 @@ Ask the owner **not** to click the cards: the main session starts them (if the o
 app notifies the main session and it follows the same protocol).
 Experimental (optional) to start the "(cont.)" without waiting for an owner message:
 `app-limits.md`, "Experimental" section. Refused → the card above, unchanged.
+A child whose host cuts the session by itself (`CONTEXT_TOOLS_HOST_CONTINUATION=1`): no card; the
+main session only updates the current owner when the notice comes from a new id (`baton.md`, "Host
+that cuts the session").
 
 ## Main-session round (every turn)
 
@@ -156,7 +159,8 @@ Experimental (optional) to start the "(cont.)" without waiting for an owner mess
   section. Whenever the section changes, generate the line with the script, which also feeds the
   band above the prompt (when the skill comes from the plugin):
   `node "<skill folder>/scripts/metricas.mjs" gravar --frentes=N --sessoes=X --reaproveitadas=Y
-  --subagentes=W --prs=P --pico=M --bastao=HANDOFF:START:STEPS` (one `--bastao` per handoff, in k).
+  --subagentes=W --prs=P --pico=M --bastao=HANDOFF:START:STEPS` (one `--bastao` per handoff, in k;
+  a host cut counts when both numbers are known).
   Estimated savings = `(Y + W) × 85` (new-session floor avoided) + `Σ (handoff − successor's
   start) × successor's steps` (context no longer re-read at every step). It is an **estimate**,
   not a measurement. Successor still working: the steps from its last summary. A zero counter
