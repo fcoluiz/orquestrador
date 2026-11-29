@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.9.1] — 2026-11-29
+
+### Changed
+- Child brief (pt and en) carries the main session's `ListAgents` name next to its id, and
+  `limites-do-app.md` / `app-limits.md` record why: in Remote Claude a child's `SendMessage` to the
+  id comes back "not reachable" and `ListAgents` lists only names.
+
 ## [1.9.0] — 2026-11-28
 
 ### Added

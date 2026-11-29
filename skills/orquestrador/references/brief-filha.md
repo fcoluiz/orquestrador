@@ -11,7 +11,7 @@
 ```
 Você é uma sessão FILHA do orquestrador. Leia SÓ
 `<caminho absoluto da pasta references da skill>/bastao.md` (o resto da skill é da principal).
-Principal: <id local_… da principal>. Pasta de notas do lote: <caminho absoluto>.
+Principal: <id local_… da principal> · nome no `ListAgents`: <nome, ex. projeto-NN> (mande para o nome se o id não alcançar). Pasta de notas do lote: <caminho absoluto>.
 [Só na (cont.): seu id: <id>. Antecessora: <id>. Nota: <caminho>\handoff-<frente>.md —
  siga "Sucessora" do bastao.md antes de qualquer coisa.]
 
