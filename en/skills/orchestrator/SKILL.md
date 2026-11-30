@@ -135,7 +135,7 @@ that cuts the session").
 - **Decision queue.** Don't relay a child's result whole. Everything a result asks of the owner
   becomes a decision in the queue: `node "<skill folder>/scripts/metricas.mjs" decisao
   --frente=<front> --pergunta="<one sentence>" --opcoes="yes|no" --contexto="<up to 3 lines>"
-  --relatorio=<path>` (prints the id, `D1`, `D2`...; 2 to 4 options). Fronts that only report
+  --relatorio=<path>` (prints the id, `D1`, `D2`...; 2 to 4 options, each up to 100 characters). Fronts that only report
   stay on the board.
 - **Ask the decisions** at the end of the round, after the board, with the app's multiple-choice
   question (`AskUserQuestion`; without it, a numbered list at the top of the message): up to 4 from

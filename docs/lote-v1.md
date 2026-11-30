@@ -27,7 +27,7 @@ Versionamento: em `@1` os campos só crescem. Remover, renomear ou mudar o tipo 
 | `estado` | string | caminho do estado do lote em markdown (`""` se não informado) |
 | `repos` | string[] | `owner/repo` em minúsculas onde o lote mescla ou publica |
 | `frentes[]` | objeto | `nome` (1–60), `dono` (id da sessão dona atual, `""` sem dona), `estado` (`ativa` \| `fila` \| `parada` \| `concluida`), `branch` (`""` sem branch), `prs` (até 10 `owner/repo#N`), `at` |
-| `decisoes[]` | objeto | fila de decisões do dono: `id` (`D1`…), `frente`, `pergunta`, `opcoes` (2–4), `contexto`, `relatorio` |
+| `decisoes[]` | objeto | fila de decisões do dono: `id` (`D1`…), `frente`, `pergunta`, `opcoes` (2–4, cada uma com até 100 caracteres: viram botões; o Remote Claude aceita até 300), `contexto`, `relatorio` |
 | `oksMerge[]` | objeto | oks do dono por PR: `repo` (`owner/repo`, minúsculas), `pr`, `sha` (SHA completo de 40 hex do head aprovado), `at` |
 | `bastoes[]` | objeto | `entrega`, `inicio`, `passos` (k tokens) |
 | `metricas` | objeto | `frentes`, `sessoes`, `reaproveitadas`, `subagentes`, `prs`, `pico`, `economia` (`piso`, `bastao`, `total`), `unidade: "k-tokens-estimado"` |

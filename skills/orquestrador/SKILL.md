@@ -128,7 +128,7 @@ só atualiza o dono atual quando o aviso vier de um id novo (`bastao.md`, "Host 
 - **Fila de decisões.** Não repasse retorno de filha por inteiro. Cada coisa que um retorno pede ao
   dono vira uma decisão na fila: `node "<pasta da skill>/scripts/metricas.mjs" decisao
   --frente=<frente> --pergunta="<uma frase>" --opcoes="sim|não" --contexto="<até 3 linhas>"
-  --relatorio=<caminho>` (imprime o id, `D1`, `D2`...; de 2 a 4 opções). As frentes que só
+  --relatorio=<caminho>` (imprime o id, `D1`, `D2`...; de 2 a 4 opções, cada uma com até 100 caracteres). As frentes que só
   informam ficam no quadro.
 - **Perguntar as decisões** no fim da rodada, depois do quadro, com a pergunta de múltipla escolha
   do app (`AskUserQuestion`; sem ela, lista numerada no topo da mensagem): até 4 da fila

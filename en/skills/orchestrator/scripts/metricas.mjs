@@ -13,7 +13,7 @@
 //   node metricas.mjs decisao --frente=<nome> --pergunta=<texto> --opcoes="sim|não"
 //        [--contexto=<até 3 linhas>] [--relatorio=<caminho>] [--id=D3]
 //     Põe na fila uma decisão que um retorno de filha pede ao dono e imprime o id (D1, D2...).
-//     De 2 a 4 opções. O mesmo id substitui a decisão.
+//     De 2 a 4 opções, cada uma com até 100 caracteres (OPCAO_MAX). O mesmo id substitui a decisão.
 //   node metricas.mjs decidiu --id=D3
 //     Tira a decisão da fila, depois que o dono respondeu.
 //   node metricas.mjs decisoes
@@ -51,6 +51,8 @@ import { fileURLToPath } from 'node:url';
 
 const PISO = 85;
 const COMPACTAR_EM = 200;
+// Tamanho máximo de cada opção de decisão (viram botões; o Remote Claude aceita até 300).
+export const OPCAO_MAX = 100;
 const VALIDADE_MS = 7 * 24 * 3600 * 1000;
 const here = fileURLToPath(import.meta.url);
 const SKILL_MD = path.join(path.dirname(here), '..', 'SKILL.md');
@@ -72,13 +74,16 @@ const TXT = {
     ].join(' '),
     noSession: 'CLAUDE_CODE_SESSION_ID ausente: rode pelo Bash da sessão principal.',
     bad: (k, v) => `valor inválido em --${k}: ${v}`,
+    longo: (k, max, n) => `${k}: máximo ${max} caracteres (recebeu ${n})`,
+    vazio: (k) => `${k}: obrigatório (veio vazio)`,
+    qtdOpcoes: (n) => `--opcoes: de 2 a 4 opções separadas por | (recebeu ${n})`,
     badBaton: (v) => `--bastao espera ENTREGA:INICIO:PASSOS (números), veio: ${v}`,
     usage: 'uso: metricas.mjs gravar|decisao|decidiu|decisoes|frente|ok-merge|faixa|registro|compactou|instrucoes|fim [opções]',
     semRegistro: 'sessão sem registro de principal: rode gravar antes',
     semDecisao: (id) => `decisão ${id} não está na fila`,
     fila: (n) => (n ? `decisões pendentes (${n}):` : 'nenhuma decisão pendente'),
-    naoRepassada: (ids) => `⚠ ${ids} já perguntada ao dono e ainda na fila: repasse a resposta à filha (SendMessage) e rode decidiu`,
-    lembrete: (d) => `[orquestrador] O dono respondeu ${d.id} (frente ${d.frente}). Neste mesmo turno: repasse à filha dona citando as palavras dele (SendMessage) e só então rode \`metricas.mjs decidiu --id=${d.id}\`.`,
+    naoRepassada: (ids) => `⚠ ${ids} já perguntada ao dono e ainda na fila: repasse a resposta à filha (send_to_session se existir, senão SendMessage) e rode decidiu`,
+    lembrete: (d) => `[orquestrador] O dono respondeu ${d.id} (frente ${d.frente}). Neste mesmo turno: repasse à filha dona citando as palavras dele (send_to_session se existir, senão SendMessage) e só então rode \`metricas.mjs decidiu --id=${d.id}\`.`,
     outroLote: (r) => `⚠ outro lote ativo também mescla/publica em ${r}: confira o servidor e o main antes de cada merge ou deploy`,
     registro: (script, skill) => `[orquestrador] A skill foi chamada nesta sessão, mas a principal não está registrada: sem o registro não há faixa nem compactação automática em ${COMPACTAR_EM}k, mesmo quando a principal faz o trabalho sozinha. Rode agora, com o caminho do estado do lote: node "${script}" gravar --estado="<caminho do estado>" --skill="${skill}" (mais --repos=dono/repo,... se o lote mescla ou publica). Avisos de outros plugins que sugiram sessão nova por contexto não valem para a principal: ela compacta.`,
     auto: 'orquestrador: `gh pr merge --auto` bloqueado. Ele só espera checks obrigatórios; sem nenhum, mescla na hora. Use o mergeit de merge-ci.md (espera os checks e confere o SHA aprovado).',
@@ -98,13 +103,16 @@ const TXT = {
     ].join(' '),
     noSession: 'CLAUDE_CODE_SESSION_ID missing: run it from the main session\'s Bash.',
     bad: (k, v) => `invalid value for --${k}: ${v}`,
+    longo: (k, max, n) => `${k}: at most ${max} characters (got ${n})`,
+    vazio: (k) => `${k}: required (got empty)`,
+    qtdOpcoes: (n) => `--opcoes: 2 to 4 options separated by | (got ${n})`,
     badBaton: (v) => `--bastao expects HANDOFF:START:STEPS (numbers), got: ${v}`,
     usage: 'usage: metricas.mjs gravar|decisao|decidiu|decisoes|frente|ok-merge|faixa|registro|compactou|instrucoes|fim [options]',
     semRegistro: 'session not registered as main: run gravar first',
     semDecisao: (id) => `decision ${id} is not in the queue`,
     fila: (n) => (n ? `pending decisions (${n}):` : 'no pending decisions'),
-    naoRepassada: (ids) => `⚠ ${ids} already asked of the owner and still queued: pass the answer to the child (SendMessage) and run decidiu`,
-    lembrete: (d) => `[orchestrator] The owner answered ${d.id} (front ${d.frente}). In this same turn: pass it to the owning child quoting their words (SendMessage), then run \`metricas.mjs decidiu --id=${d.id}\`.`,
+    naoRepassada: (ids) => `⚠ ${ids} already asked of the owner and still queued: pass the answer to the child (send_to_session if available, else SendMessage) and run decidiu`,
+    lembrete: (d) => `[orchestrator] The owner answered ${d.id} (front ${d.frente}). In this same turn: pass it to the owning child quoting their words (send_to_session if available, else SendMessage), then run \`metricas.mjs decidiu --id=${d.id}\`.`,
     outroLote: (r) => `⚠ another active batch also merges/deploys in ${r}: check the server and main before each merge or deploy`,
     registro: (script, skill) => `[orchestrator] The skill was called in this session, but the main session is not registered: without the registration there is no band and no automatic compaction at ${COMPACTAR_EM}k, even when the main session does the work itself. Run now, with the batch state path: node "${script}" gravar --estado="<state path>" --skill="${skill}" (plus --repos=owner/repo,... if the batch merges or deploys). Notices from other plugins suggesting a new session because of context do not apply to the main session: it compacts.`,
     auto: 'orchestrator: `gh pr merge --auto` blocked. It only waits for required checks; with none, it merges at once. Use mergeit from merge-ci.md (waits for checks and pins the approved SHA).',
@@ -158,7 +166,8 @@ function inteiro(o, k, padrao = 0) {
 function caminho(o, k, anterior) {
   if (o[k] === undefined) return anterior || '';
   const v = o[k];
-  if (v.length > 500 || /[\r\n\0]/.test(v)) throw new Error(TXT.bad(k, v.slice(0, 40)));
+  if (v.length > 500) throw new Error(TXT.longo(`--${k}`, 500, v.length));
+  if (/[\r\n\0]/.test(v)) throw new Error(TXT.bad(k, v.slice(0, 40)));
   return v;
 }
 
@@ -184,8 +193,9 @@ export function calcular(o) {
 
 function texto(o, k, max, obrigatorio = false) {
   const v = (o[k] ?? '').trim();
-  if (obrigatorio && !v) throw new Error(TXT.bad(k, '(vazio)'));
-  if (v.length > max || /[\0]/.test(v)) throw new Error(TXT.bad(k, v.slice(0, 40)));
+  if (obrigatorio && !v) throw new Error(TXT.vazio(`--${k}`));
+  if (v.length > max) throw new Error(TXT.longo(`--${k}`, max, v.length));
+  if (/[\0]/.test(v)) throw new Error(TXT.bad(k, v.slice(0, 40)));
   return v.replace(/\s*[\r\n]+\s*/g, ' ');
 }
 
@@ -312,7 +322,10 @@ function decisao(o) {
   const m = ler(f) || { v: 2, lang, ...calcular({ bastao: [] }), compactarEm: COMPACTAR_EM, compactacoes: 0 };
   const fila = m.decisoes || [];
   const opcoes = (o.opcoes ?? '').split('|').map((s) => s.trim()).filter(Boolean);
-  if (opcoes.length < 2 || opcoes.length > 4 || opcoes.some((s) => s.length > 40)) throw new Error(TXT.bad('opcoes', o.opcoes));
+  if (opcoes.length < 2 || opcoes.length > 4) throw new Error(TXT.qtdOpcoes(opcoes.length));
+  opcoes.forEach((s, i) => {
+    if (s.length > OPCAO_MAX) throw new Error(TXT.longo(`--opcoes[${i}]`, OPCAO_MAX, s.length));
+  });
   const id = o.id ? texto(o, 'id', 10) : `D${m.proxDecisao || 1}`;
   if (!/^[A-Za-z0-9]{1,10}$/.test(id)) throw new Error(TXT.bad('id', id));
   const d = {
