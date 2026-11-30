@@ -96,7 +96,7 @@ passos relê **38% menos** contexto com bastão. É um modelo, não uma mediçã
 ## Requisitos
 
 - **App Claude desktop, aba Code**, para a orquestração completa. A skill usa as ferramentas de
-  sessão do app (`start_session`, `SendMessage`, `get_session`, `list_events`, `archive_session`).
+  sessão do app (`start_session`, `SendMessage` ou, no Remote Claude, `send_to_session`, `get_session`, `list_events`, `archive_session`).
   Fora dele, veja "Claude e Codex" acima.
 - `git`. `gh` autenticado se você quiser PRs e merges pelo GitHub.
 

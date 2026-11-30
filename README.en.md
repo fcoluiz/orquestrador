@@ -102,7 +102,7 @@ less** context with batons. It is a model, not a measurement of a specific batch
 ## Requirements
 
 - **Claude desktop app, Code tab**, for full orchestration. The skill relies on the app's session
-  tools (`start_session`, `SendMessage`, `get_session`, `list_events`, `archive_session`). Outside
+  tools (`start_session`, `SendMessage` or, in Remote Claude, `send_to_session`, `get_session`, `list_events`, `archive_session`). Outside
   it, see "Claude and Codex" above.
 - `git`. An authenticated `gh` if you want PRs and merges on GitHub.
 
