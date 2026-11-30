@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { LOTE_SCHEMA, OK_MERGE, lerOksMerge, validarLote } from '../skills/orquestrador/scripts/metricas.mjs';
+import { LOTE_SCHEMA, OK_MERGE, OPCAO_MAX, lerOksMerge, validarLote } from '../skills/orquestrador/scripts/metricas.mjs';
 
 const raiz = new URL('..', import.meta.url);
 const exemplo = () => JSON.parse(fs.readFileSync(new URL('docs/lote-v1.example.json', raiz), 'utf8'));
@@ -172,5 +172,39 @@ test('escritor: o lote não entra na varredura de outras principais (--repos em 
     assert.equal(faixa.outroLote, '', 'o próprio lote@1 não pode parecer outra principal');
   } finally {
     fs.rmSync(a.config, { recursive: true, force: true });
+  }
+});
+
+test('decisao: erro diz o campo e o limite; opção de até OPCAO_MAX passa', () => {
+  assert.ok(OPCAO_MAX >= 80 && OPCAO_MAX <= 300, 'botões do Remote Claude aceitam até 300');
+  const p = principal();
+  try {
+    assert.equal(p.run('gravar', '--frentes=1').status, 0);
+    const longa = 'x'.repeat(OPCAO_MAX + 1);
+    const r = p.run('decisao', '--frente=f', '--pergunta=P?', `--opcoes=sim|${longa}`);
+    assert.equal(r.status, 1);
+    assert.equal(r.stderr.trim(), `--opcoes[1]: máximo ${OPCAO_MAX} caracteres (recebeu ${OPCAO_MAX + 1})`);
+    assert.match(p.run('decisao', '--frente=f', '--pergunta=P?', '--opcoes=só uma').stderr, /--opcoes: de 2 a 4 .*recebeu 1/);
+    assert.match(p.run('decisao', '--frente=f', '--pergunta=P?', '--opcoes=a|b').stdout, /^D1/, 'sem erro');
+    assert.match(p.run('decisao', '--frente=f', `--pergunta=${'p'.repeat(241)}`, '--opcoes=a|b').stderr, /--pergunta: máximo 240 caracteres \(recebeu 241\)/);
+    const ok = p.run('decisao', '--frente=f', '--pergunta=P?', `--opcoes=${'y'.repeat(OPCAO_MAX)}|não`);
+    assert.equal(ok.status, 0, ok.stderr);
+    assert.deepEqual(validarLote(p.ler()), []);
+  } finally {
+    fs.rmSync(p.config, { recursive: true, force: true });
+  }
+});
+
+test('decisao: a edição en dá o mesmo erro em inglês', () => {
+  const config = fs.mkdtempSync(path.join(os.tmpdir(), 'orq-lote-'));
+  const run = (...a) => spawnSync(process.execPath, [fileURLToPath(new URL('en/skills/orchestrator/scripts/metricas.mjs', raiz)), ...a], {
+    encoding: 'utf8', env: { ...process.env, CLAUDE_CONFIG_DIR: config, CLAUDE_CODE_SESSION_ID: 'principal-en' },
+  });
+  try {
+    assert.equal(run('gravar', '--frentes=1').status, 0);
+    const r = run('decisao', '--frente=f', '--pergunta=Q?', `--opcoes=${'x'.repeat(OPCAO_MAX + 5)}|no`);
+    assert.equal(r.stderr.trim(), `--opcoes[0]: at most ${OPCAO_MAX} characters (got ${OPCAO_MAX + 5})`);
+  } finally {
+    fs.rmSync(config, { recursive: true, force: true });
   }
 });
