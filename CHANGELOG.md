@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.12.0] — 2026-11-30
+
+### Fixed
+- `start_session` calls always pass `title` (required by Remote Claude; `name` alone was refused),
+  and with `use_worktree` they pass `branch_name` = the front's planned branch and `source_branch`,
+  so the child no longer starts on the host's default `claude/<slug>` branch.
+- Message to a Remote Claude child (idle or closed) goes through `send_to_session`; `SendMessage`
+  stays for in-process subagents/teammates and the desktop app. `limites-do-app.md` / `app-limits.md`
+  and SKILL.md (pt and en) updated.
+- `metricas.mjs` validation errors name the field and the limit (e.g. `--opcoes[1]: máximo 100
+  caracteres (recebeu 123)`), and a decision option may now have up to 100 characters (was 40).
+  The `lote@1` schema is unchanged.
+
 ## [1.11.0] — 2026-11-29
 
 ### Added
