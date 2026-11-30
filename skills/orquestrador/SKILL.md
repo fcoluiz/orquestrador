@@ -70,8 +70,11 @@ resolve o **caminho absoluto** dessa pasta, grava no estado do lote e o passa em
 
 ## Ciclo de uma frente
 
-1. **Abrir** — ver `limites-do-app.md` para `initiation`. Workspace que não é repo git →
-   `use_worktree: false` (a filha cria `git worktree` dentro do repo).
+1. **Abrir** — ver `limites-do-app.md` para `initiation`. Toda `start_session` leva `title`
+   (nome curto da tarefa; obrigatório no Remote Claude). Workspace que não é repo git →
+   `use_worktree: false` (a filha cria `git worktree` dentro do repo). Com `use_worktree: true`,
+   sempre `branch_name` = a branch planejada da frente e `source_branch` = a base
+   (`brief-filha.md`, "Parâmetros de `start_session`").
 2. **Trabalho** — filha entrega commit local + relatório em arquivo + resumo ≤8 linhas. Principal
    confere commits e registra no estado.
 3. **PR** — com ok do dono para PRs, a principal manda a filha (dono atual) fazer push e abrir PR.

@@ -25,7 +25,8 @@ Arquivos do assunto (leia estes trechos primeiro; explore além só se faltar al
 Regras:
 - Worktree git próprio em `<repo>/.worktrees/<slug>-<data>` (confira que `.worktrees/` está no
   .gitignore), branch `<tipo>/<slug>` cortada de `origin/<produção>` atualizado. Não toque na
-  checkout principal.
+  checkout principal. [Com `use_worktree: true`: a sessão já abre num worktree do host, na branch
+  `<tipo>/<slug>`; trabalhe nele, sem criar outro nem renomear a branch.]
 - Commit local a cada etapa que fecha (WIP serve): a sessão pode cair sem aviso e o diff solto
   se perde. Push/PR só quando a principal mandar citando o ok do dono. Nunca merge, deploy ou
   migration em produção. Nunca crie sessões.
@@ -58,6 +59,14 @@ assunto (seção "o que mudou"); senão `git diff --stat origin/<produção>...<
 frente continua uma branch; senão um subagente explorador só leitura que devolve só a lista no
 formato acima. A principal não abre os arquivos. Sem lista confiável, omita o bloco.
 
-Parâmetros de `start_session`: `initiation` conforme `limites-do-app.md`, `context: "fresh"`,
-`name` curto, `use_worktree: false` quando o workspace não for repo git, `model` e `effort` conforme a
-regra "Modelo e esforço por frente" do SKILL.md.
+Parâmetros de `start_session`:
+- `title` **sempre**: nome curto da tarefa (até 60 caracteres, ex. `fix-login-timeout`). É
+  obrigatório no Remote Claude (sem ele a chamada falha) e é o que aparece na lista de sessões.
+  Passe também `name` com o mesmo valor (o Remote Claude ignora; serve a hosts que o usem).
+- `initiation` conforme `limites-do-app.md`, `context: "fresh"`.
+- `use_worktree: false` quando o workspace não for repo git (a filha cria o próprio worktree).
+- Com `use_worktree: true`, **sempre** `branch_name` = a branch planejada da frente
+  (`<tipo>/<slug>`, a mesma do brief e da tabela do estado) e `source_branch` = a base
+  (`<produção>` ou a branch da dependência). Sem `branch_name` o host cria `claude/<slug do title>`
+  e a filha teria de renomear.
+- `model` e `effort` conforme a regra "Modelo e esforço por frente" do SKILL.md.
