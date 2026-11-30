@@ -25,7 +25,8 @@ Topic files (read these sections first; explore beyond them only if something is
 Rules:
 - Your own git worktree at `<repo>/.worktrees/<slug>-<date>` (check that `.worktrees/` is in
   .gitignore), branch `<type>/<slug>` cut from an updated `origin/<production>`. Don't touch the
-  main checkout.
+  main checkout. [With `use_worktree: true`: the session already opens in a host worktree, on
+  branch `<type>/<slug>`; work there, without creating another one or renaming the branch.]
 - Local commit at every step that closes (WIP is fine): the session can drop without warning and
   an uncommitted diff is lost. Push/PR only when the main session says so, quoting the owner's ok. Never merge,
   deploy or migrate in production. Never create sessions.
@@ -62,6 +63,14 @@ when the front continues a branch; otherwise a read-only explorer subagent that 
 list in the format above. The main session doesn't open the files. With no reliable list, leave
 the block out.
 
-`start_session` parameters: `initiation` per `app-limits.md`, `context: "fresh"`, a short `name`,
-`use_worktree: false` when the workspace is not a git repo, `model` and `effort` per the
-"Model and effort per front" rule in SKILL.md.
+`start_session` parameters:
+- `title` **always**: a short task name (up to 60 characters, e.g. `fix-login-timeout`). It is
+  required in Remote Claude (the call fails without it) and is what the session list shows. Also
+  pass `name` with the same value (Remote Claude ignores it; it serves hosts that use it).
+- `initiation` per `app-limits.md`, `context: "fresh"`.
+- `use_worktree: false` when the workspace is not a git repo (the child creates its own worktree).
+- With `use_worktree: true`, **always** `branch_name` = the front's planned branch
+  (`<type>/<slug>`, the same as in the brief and the state table) and `source_branch` = the base
+  (`<production>` or the dependency's branch). Without `branch_name` the host creates
+  `claude/<title slug>` and the child would have to rename it.
+- `model` and `effort` per the "Model and effort per front" rule in SKILL.md.

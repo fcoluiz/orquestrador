@@ -73,8 +73,11 @@ in every brief.
 
 ## Lifecycle of a front
 
-1. **Open** — see `app-limits.md` for `initiation`. Workspace that is not a git repo →
-   `use_worktree: false` (the child creates a `git worktree` inside the repo).
+1. **Open** — see `app-limits.md` for `initiation`. Every `start_session` carries `title` (a
+   short task name; required in Remote Claude). Workspace that is not a git repo →
+   `use_worktree: false` (the child creates a `git worktree` inside the repo). With
+   `use_worktree: true`, always `branch_name` = the front's planned branch and `source_branch` =
+   the base (`child-brief.md`, "`start_session` parameters").
 2. **Work** — the child delivers a local commit + a report file + a summary of ≤8 lines. The main
    session checks the commits and records them in the state.
 3. **PR** — with the owner's ok for PRs, the main session tells the child (current owner) to push
