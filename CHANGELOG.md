@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.14.0] — 2026-12-01
 
 ### Added
 - End of batch: after the Retrospective, the main session picks up to 5 lessons that hold for any
