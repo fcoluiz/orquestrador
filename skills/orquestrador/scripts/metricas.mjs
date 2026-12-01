@@ -34,6 +34,13 @@
 //     Declara (ou atualiza) uma frente no lote@1; opção omitida mantém o valor anterior.
 //   node metricas.mjs ok-merge --linha="ok-merge dono/repo#N@<sha40>"
 //     Grava na lista fechada o ok do dono que chegou na mensagem DELE (uma ou mais linhas).
+//   node metricas.mjs licoes --texto="<lição>" [--texto=...] [--limite="<lição>"] [--lang=pt|en]
+//        [--arquivo=<lições.json>]
+//     Valida as lições do fim do lote (1 a 5; 20 a 600 caracteres; sem caminhos, e-mails, URLs, IPv4,
+//     tokens ou chaves) e imprime o JSON pronto para a ferramenta `suggest_lessons` do Remote Claude,
+//     com pluginVersion do .claude-plugin/plugin.json. `--texto` é armadilha, `--limite` é
+//     limite-do-app; o arquivo é uma lista de { text, lang?, kind? } (ou de textos). Com problema,
+//     lista cada um no stderr e sai com 1.
 //   node metricas.mjs fim
 //     Apaga o arquivo da sessão e o lote@1 (fim do lote): a faixa e a compactação automática param.
 //   node metricas.mjs codex --evento=prompt|pre-tool
@@ -87,8 +94,11 @@ const TXT = {
     vazio: (k) => `${k}: obrigatório (veio vazio)`,
     qtdOpcoes: (n) => `--opcoes: de 2 a 4 opções separadas por | (recebeu ${n})`,
     badBaton: (v) => `--bastao espera ENTREGA:INICIO:PASSOS (números), veio: ${v}`,
-    usage: 'uso: metricas.mjs gravar|decisao|decidiu|decisoes|frente|ok-merge|faixa|registro|compactou|instrucoes|fim|codex [opções]',
+    usage: 'uso: metricas.mjs gravar|decisao|decidiu|decisoes|frente|ok-merge|licoes|faixa|registro|compactou|instrucoes|fim|codex [opções]',
     semRegistro: 'sessão sem registro de principal: rode gravar antes',
+    qtdLicoes: (n) => `lições: de 1 a ${LICOES_MAX} (recebeu ${n})`,
+    tamLicao: (n) => `texto: de ${LICAO_MIN} a ${LICAO_MAX} caracteres (recebeu ${n})`,
+    sensivel: (k) => `dado sensível (${k}): reescreva a lição genérica, sem caminhos, e-mails, URLs, IPs, tokens ou nomes de projetos`,
     semDecisao: (id) => `decisão ${id} não está na fila`,
     fila: (n) => (n ? `decisões pendentes (${n}):` : 'nenhuma decisão pendente'),
     naoRepassada: (ids) => `⚠ ${ids} já perguntada ao dono e ainda na fila: repasse a resposta à filha (send_to_session se existir, senão SendMessage) e rode decidiu`,
@@ -118,8 +128,11 @@ const TXT = {
     vazio: (k) => `${k}: required (got empty)`,
     qtdOpcoes: (n) => `--opcoes: 2 to 4 options separated by | (got ${n})`,
     badBaton: (v) => `--bastao expects HANDOFF:START:STEPS (numbers), got: ${v}`,
-    usage: 'usage: metricas.mjs gravar|decisao|decidiu|decisoes|frente|ok-merge|faixa|registro|compactou|instrucoes|fim|codex [options]',
+    usage: 'usage: metricas.mjs gravar|decisao|decidiu|decisoes|frente|ok-merge|licoes|faixa|registro|compactou|instrucoes|fim|codex [options]',
     semRegistro: 'session not registered as main: run gravar first',
+    qtdLicoes: (n) => `lessons: 1 to ${LICOES_MAX} (got ${n})`,
+    tamLicao: (n) => `text: ${LICAO_MIN} to ${LICAO_MAX} characters (got ${n})`,
+    sensivel: (k) => `sensitive data (${k}): rewrite the lesson generically, without paths, e-mails, URLs, IPs, tokens or project names`,
     semDecisao: (id) => `decision ${id} is not in the queue`,
     fila: (n) => (n ? `pending decisions (${n}):` : 'no pending decisions'),
     naoRepassada: (ids) => `⚠ ${ids} already asked of the owner and still queued: pass the answer to the child (send_to_session if available, else SendMessage) and run decidiu`,
@@ -160,11 +173,11 @@ function ler(f) {
 }
 
 function args(argv) {
-  const out = { bastao: [] };
+  const out = { bastao: [], texto: [], limite: [] };
   for (const a of argv) {
     const m = /^--([a-z-]+)(?:=([\s\S]*))?$/.exec(a);
     if (!m) continue;
-    if (m[1] === 'bastao') out.bastao.push(m[2] ?? '');
+    if (Array.isArray(out[m[1]])) out[m[1]].push(m[2] ?? '');
     else out[m[1]] = m[2] ?? '';
   }
   return out;
@@ -362,6 +375,76 @@ function decisao(o) {
   m.at = Date.now();
   salvar(f, m);
   console.log(id);
+}
+
+// Lições do fim do lote para a ferramenta `suggest_lessons` do Remote Claude. O contrato é fixo:
+// { plugin, pluginVersion, lessons: [{ text 20..600, lang pt|en, kind armadilha|limite-do-app }] (1..5) }.
+// O nome vai sempre como "orquestrador", nas duas edições.
+export const LICAO_MIN = 20;
+export const LICAO_MAX = 600;
+export const LICOES_MAX = 5;
+export const TIPOS_LICAO = ['armadilha', 'limite-do-app'];
+const SENSIVEIS = [
+  ['caminho', /(?:^|[^A-Za-z0-9])[A-Za-z]:[\\/]|\\\\[A-Za-z0-9._-]+\\|(?:^|[\s"'`(=])~?\/[A-Za-z0-9._-]+\/|(?:^|[\s"'`(=])~\/[A-Za-z0-9._-]/],
+  ['e-mail', /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z0-9.-]+/],
+  ['url', /\b[a-z][a-z0-9+.-]*:\/\/|\bwww\.[a-z0-9-]+\./i],
+  ['ipv4', /\b(?:\d{1,3}\.){3}\d{1,3}\b/],
+  ['token', /\b(?:sk-[A-Za-z0-9_-]{6,}|gh[pousr]_[A-Za-z0-9]{6,}|github_pat_\w{6,}|xox[a-z]-[A-Za-z0-9-]{4,}|AKIA[0-9A-Z]{8,})/],
+];
+
+function entropia(s) {
+  const n = {};
+  for (const c of s) n[c] = (n[c] || 0) + 1;
+  return Object.values(n).reduce((h, k) => h - (k / s.length) * Math.log2(k / s.length), 0);
+}
+
+// Devolve a lista de problemas (vazia = pode enviar). Cada problema: { index, motivo }.
+export function validarLicoes(licoes) {
+  const prob = [];
+  if (!Array.isArray(licoes) || licoes.length < 1 || licoes.length > LICOES_MAX) {
+    return [{ index: -1, motivo: TXT.qtdLicoes(Array.isArray(licoes) ? licoes.length : 0) }];
+  }
+  licoes.forEach((l, index) => {
+    const t = typeof l?.text === 'string' ? l.text : '';
+    if (t.length < LICAO_MIN || t.length > LICAO_MAX) prob.push({ index, motivo: TXT.tamLicao(t.length) });
+    if (!['pt', 'en'].includes(l?.lang)) prob.push({ index, motivo: TXT.bad('lang', String(l?.lang)) });
+    if (!TIPOS_LICAO.includes(l?.kind)) prob.push({ index, motivo: TXT.bad('kind', String(l?.kind)) });
+    for (const [nome, re] of SENSIVEIS) if (re.test(t)) prob.push({ index, motivo: TXT.sensivel(nome) });
+    // Chave ou token sem prefixo conhecido: palavra longa, letras e dígitos misturados, alta entropia.
+    for (const w of t.match(/[A-Za-z0-9_+/=-]{20,}/g) || []) {
+      if (/\d/.test(w) && /[A-Za-z]/.test(w) && entropia(w) >= 3.5) {
+        prob.push({ index, motivo: TXT.sensivel('token') });
+        break;
+      }
+    }
+  });
+  return prob;
+}
+
+function versaoDoPlugin() {
+  for (let d = path.dirname(here), i = 0; i < 6; i++, d = path.dirname(d)) {
+    const f = path.join(d, '.claude-plugin', 'plugin.json');
+    if (fs.existsSync(f)) return String(JSON.parse(fs.readFileSync(f, 'utf8')).version || '');
+  }
+  return '';
+}
+
+function licoes(o) {
+  const ling = o.lang ?? lang;
+  let lista = [
+    ...o.texto.map((text) => ({ text, lang: ling, kind: 'armadilha' })),
+    ...o.limite.map((text) => ({ text, lang: ling, kind: 'limite-do-app' })),
+  ];
+  if (o.arquivo) {
+    const j = JSON.parse(fs.readFileSync(o.arquivo, 'utf8'));
+    lista = lista.concat((Array.isArray(j) ? j : j.lessons || []).map((l) => (
+      typeof l === 'string' ? { text: l, lang: ling, kind: 'armadilha' } : { lang: ling, kind: 'armadilha', ...l }
+    )));
+  }
+  lista = lista.map((l) => ({ text: String(l.text ?? '').trim().replace(/\s*[\r\n]+\s*/g, ' '), lang: l.lang, kind: l.kind }));
+  const prob = validarLicoes(lista);
+  if (prob.length) throw new Error(prob.map((p) => (p.index < 0 ? p.motivo : `[${p.index}] ${p.motivo}`)).join('\n'));
+  console.log(JSON.stringify({ plugin: 'orquestrador', pluginVersion: versaoDoPlugin(), lessons: lista }));
 }
 
 // Contrato `orquestrador/lote@1` (docs/lote-v1.md): o estado do lote em JSON, para quem lê de
@@ -595,6 +678,7 @@ function main() {
   if (cmd === 'decisao') return decisao(o);
   if (cmd === 'frente') return frente(o);
   if (cmd === 'ok-merge') return okMerge(o);
+  if (cmd === 'licoes') return licoes(o);
   if (cmd === 'decidiu') {
     const f = sessaoAtual(o);
     const m = ler(f) || {};
