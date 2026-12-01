@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.13.0] — 2026-11-30
 
 ### Added
 - Codex threads (Remote Claude): `metricas.mjs` takes the session id from `--sessao=<id>` (or
