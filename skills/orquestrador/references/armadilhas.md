@@ -34,3 +34,13 @@
   rodar de novo os casos positivos já rotulados.
 - **Migrations pendentes**: comparar o diretório que o runner realmente lê com a tabela de
   migrations aplicadas; não supor o caminho.
+- **Worktree do host nasce do `main` local**: `start_session` com `use_worktree` corta a branch do
+  `main` local (visto 65 commits atrás de `origin/main`) e recusa `source_branch=origin/main`. O
+  brief manda a filha fazer `git fetch origin && git merge --ff-only origin/main` antes do primeiro
+  commit. Duas `start_session` com worktree em paralelo podem colidir no `git worktree add`: abrir
+  uma por vez.
+- **`node_modules` emprestado por junction/symlink** (contorno de install lento): nunca rodar
+  `pnpm -r …`, `pnpm install` nem nada que dispare install; o pnpm atravessa o link e repontou os
+  pacotes da checkout principal para o worktree. Rodar os binários direto por pacote
+  (`./node_modules/.bin/tsc -p …`, `./node_modules/.bin/vitest run <arquivo>`), conferir que o
+  pacote do contrato aponta para o worktree, e deixar a suíte completa para o CI.
