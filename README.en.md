@@ -77,7 +77,9 @@ talk to you directly.
   Nothing runs in other sessions: the band only shows in the main session that recorded metrics, and
   goes away with `metricas.mjs fim` at the end of the batch.
 - **Learns from use.** Each batch ends with a retrospective, and what went wrong becomes a new line
-  in `pitfalls.md`, with your ok.
+  in `pitfalls.md`, with your ok. In Remote Claude, the main session also offers to send the project
+  the lessons that hold for any project, rewritten without your project's data: you see the exact
+  text in a question card and choose to send, edit or not send.
 
 ### In real use
 

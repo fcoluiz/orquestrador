@@ -3,6 +3,14 @@
 ## [Unreleased]
 
 ### Added
+- End of batch: after the Retrospective, the main session picks up to 5 lessons that hold for any
+  project, rewrites them generically and asks the owner in a question card (header "Lessons", exact
+  text in the preview: send / edit first / don't send), queued as a decision. Only "send" calls the
+  Remote Claude MCP tool `suggest_lessons`; outside Remote Claude the lessons stay in the
+  Retrospective.
+- `metricas.mjs licoes`: validates the lessons (1 to 5, 20 to 600 characters, no paths, e-mails,
+  URLs, IPv4, tokens or high-entropy keys) and prints the exact `suggest_lessons` input with
+  `pluginVersion` from `plugin.json`; problems go to stderr with exit 1.
 - `armadilhas.md` / `pitfalls.md`: host worktrees start from a stale local `main` (fast-forward
   `origin/main` first; open worktree sessions one at a time), and never run `pnpm -r`/`pnpm install`
   over a `node_modules` borrowed through a junction (it repoints the main checkout).

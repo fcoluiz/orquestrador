@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { LOTE_SCHEMA, OK_MERGE, OPCAO_MAX, lerOksMerge, validarLote } from '../skills/orquestrador/scripts/metricas.mjs';
+import { LICAO_MAX, LOTE_SCHEMA, OK_MERGE, OPCAO_MAX, lerOksMerge, validarLicoes, validarLote } from '../skills/orquestrador/scripts/metricas.mjs';
 
 const raiz = new URL('..', import.meta.url);
 const exemplo = () => JSON.parse(fs.readFileSync(new URL('docs/lote-v1.example.json', raiz), 'utf8'));
@@ -206,5 +206,61 @@ test('decisao: a edição en dá o mesmo erro em inglês', () => {
     assert.equal(r.stderr.trim(), `--opcoes[0]: at most ${OPCAO_MAX} characters (got ${OPCAO_MAX + 5})`);
   } finally {
     fs.rmSync(config, { recursive: true, force: true });
+  }
+});
+
+test('validarLicoes: lição genérica passa; tamanho, quantidade e dado sensível são recusados', () => {
+  const l = (text, extra = {}) => ({ text, lang: 'pt', kind: 'armadilha', ...extra });
+  const ok = [
+    'Abra worktrees um de cada vez: a base local defasada vira PR com conflito.',
+    'Use pt/en, CLI/desktop e e/ou em textos de 2.5 versões, git worktree add -b x, sem problema.',
+  ];
+  for (const t of ok) assert.deepEqual(validarLicoes([l(t)]), [], t);
+  assert.deepEqual(validarLicoes([l('x'.repeat(LICAO_MAX), { kind: 'limite-do-app', lang: 'en' })]), []);
+  const ruins = {
+    tamanho: ['curta', 'x'.repeat(LICAO_MAX + 1)],
+    caminho: ['Edite o arquivo em C:\\Users\\dono\\app antes de abrir a sessão.', 'O log fica em /var/log/app e cresce sem rotação nenhuma.', 'Configure ~/.bashrc antes de abrir a sessão filha nova.'],
+    'e-mail': ['Mande o relatório para alguem@empresa.com.br no fim do lote.'],
+    url: ['Veja https://exemplo.dev/doc antes de abrir a sessão filha.'],
+    ipv4: ['O servidor de teste responde em 192.168.0.10 e cai à noite.'],
+    token: ['A chave sk-abcdef123456 vazou no relatório da filha nova.', 'Use ghp_abcdef123456 no push quando o gh pedir login.', 'O bot xoxb-1234-abcd posta no canal errado às vezes.', 'A conta AKIAIOSFODNN7EXAMPLE tem acesso amplo demais.', 'O segredo aZ9kQ2xL7pW4rT8yU1vB3nM6 ficou no histórico do git.'],
+  };
+  for (const [tipo, textos] of Object.entries(ruins)) {
+    for (const t of textos) {
+      const p = validarLicoes([l(t)]);
+      assert.equal(p.length >= 1, true, `${tipo}: ${t}`);
+      if (tipo !== 'tamanho') assert.match(p.map((x) => x.motivo).join(' '), new RegExp(`\(${tipo}\)`), t);
+    }
+  }
+  assert.notDeepEqual(validarLicoes([]), []);
+  assert.notDeepEqual(validarLicoes(Array.from({ length: 6 }, () => l(ok[0]))), []);
+  assert.notDeepEqual(validarLicoes([l(ok[0], { kind: 'outro' })]), []);
+  assert.notDeepEqual(validarLicoes([l(ok[0], { lang: 'es' })]), []);
+});
+
+test('licoes: imprime o input de suggest_lessons ou lista os problemas com exit 1', () => {
+  const p = principal();
+  try {
+    const versao = JSON.parse(fs.readFileSync(new URL('.claude-plugin/plugin.json', raiz), 'utf8')).version;
+    const r = p.run('licoes', '--texto=Abra worktrees um de cada vez para não herdar base defasada.', '--limite=O card de pergunta aceita no máximo quatro opções.');
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(JSON.parse(r.stdout), {
+      plugin: 'orquestrador',
+      pluginVersion: versao,
+      lessons: [
+        { text: 'Abra worktrees um de cada vez para não herdar base defasada.', lang: 'pt', kind: 'armadilha' },
+        { text: 'O card de pergunta aceita no máximo quatro opções.', lang: 'pt', kind: 'limite-do-app' },
+      ],
+    });
+    const arq = path.join(p.config, 'licoes.json');
+    fs.writeFileSync(arq, JSON.stringify([{ text: 'Never run an install over a borrowed dependency folder.', lang: 'en' }, 'curta']));
+    const ruim = p.run('licoes', `--arquivo=${arq}`);
+    assert.equal(ruim.status, 1);
+    assert.equal(ruim.stdout, '');
+    assert.match(ruim.stderr, /^\[1\] texto: de 20 a 600 caracteres \(recebeu 5\)$/m);
+    assert.doesNotMatch(ruim.stderr, /\[0\]/);
+    assert.match(p.run('licoes').stderr, /lições: de 1 a 5 \(recebeu 0\)/);
+  } finally {
+    fs.rmSync(p.config, { recursive: true, force: true });
   }
 });

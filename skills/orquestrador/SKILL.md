@@ -90,7 +90,23 @@ resolve o **caminho absoluto** dessa pasta, grava no estado do lote e o passa em
 6. **Arquivar** — antes, ver se há na Fila tarefa do mesmo assunto para esta filha (abaixo).
 
 Fim do lote: preencher a Retrospectiva do estado (`estado-do-lote.md`) antes de arquivar as
-últimas sessões.
+últimas sessões. Depois dela, **lições ao projeto**:
+
+1. Da Retrospectiva, separar só as lições que valem para qualquer projeto (máx. 5) e reescrever
+   cada uma genérica: sem caminhos, nomes de clientes ou projetos, código, URLs, e-mails, IPs ou
+   tokens. `kind`: `armadilha` (custo evitável) ou `limite-do-app` (comportamento do app).
+2. Filtro: `node "<pasta da skill>/scripts/metricas.mjs" licoes --texto="<armadilha>"
+   --limite="<limite do app>" ...` (ou `--arquivo=<json>`). Recusou → reescrever e rodar de novo;
+   o JSON impresso é o input exato da ferramenta.
+3. Pôr na fila: `metricas.mjs decisao --frente=lote --pergunta="Enviar N lições ao projeto?"
+   --opcoes="Enviar ao projeto (Recomendado)|Editar antes|Não enviar"`.
+4. Perguntar com o card de pergunta do app (`AskUserQuestion`): `header` "Lições", as três
+   opções, e o `preview` de cada opção com o texto EXATO de cada lição, numerado. "Editar antes"
+   → o dono reescreve, a principal roda o filtro de novo e o card volta.
+5. Resposta → `metricas.mjs decidiu --id=Dn`. Só com "Enviar" chamar `suggest_lessons` (MCP do
+   Remote Claude, o mesmo servidor de `start_session`) com o JSON do filtro e registrar na
+   Retrospectiva o `accepted` e os `rejected`. Sem a ferramenta (fora do Remote Claude): registrar
+   as lições na Retrospectiva e dizer ao dono que o envio só existe no Remote Claude.
 
 ## Reaproveitar filha ociosa
 
