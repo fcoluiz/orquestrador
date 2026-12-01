@@ -21,10 +21,12 @@
 - **No máximo 2 revisões por PR.** Depois da segunda, a principal leva os achados que sobraram ao
   dono (na pergunta de merge) em vez de outra volta.
 - **A revisão vale para o SHA revisado.** Head mudou depois dela (conflito, push novo) → nova
-  revisão antes do merge, contando no teto.
+  revisão antes do merge, contando no teto. Teto gasto e head mudou → a principal leva ao dono, que
+  decide mesclar sem nova revisão ou pedir outra.
+- Grave ainda pendente depois de 2/2 → vai ao dono; **nunca** merge automático.
 - Veredito `ok` do revisor **nunca** substitui o ok de merge do dono.
-- Registrar só na coluna "Revisão" da tabela de frentes, uma célula por PR com SHA curto, veredito
-  e rodada quando houver mais de uma: `#12@dd726e2 ok`, `#12@<sha> ajustes (2/2)`; vários PRs
+- Registrar só na coluna "Revisão" da tabela de frentes, uma célula por PR com **só a última
+  rodada** (SHA curto, veredito e rodada quando houver mais de uma): `#12@dd726e2 ok`, `#12@<sha> ajustes (2/2)`; vários PRs
   separados por vírgula. O revisor **não** entra nas métricas (é trabalho a mais, não substitui
   sessão).
 
@@ -40,6 +42,8 @@
   com aquele SHA, e entra na mesma lista fechada: grave com
   `metricas.mjs ok-merge --linha="<as linhas>"` e no estado. Mescla só se o head for exatamente
   esse SHA (`--match-head-commit <sha40>`); head diferente → não mescla e pede de novo.
+- Antes de mesclar, conferir que o SHA do `--match-head-commit` é o mesmo da última revisão (coluna
+  "Revisão"); diferente → "Revisão antes do merge" (nova revisão ou dono, se o teto foi gasto).
 - Ordem pela tabela de dependências do estado. Empilhados só depois da base; antes, conferir que
   sobraram só os commits próprios (`gh api repos/<r>/compare/<prod>...<branch>` → `ahead_by`).
 - Usar o método do repositório (ex.: `gh pr merge --merge`).

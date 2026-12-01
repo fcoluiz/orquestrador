@@ -19,7 +19,7 @@ Main: <id> · Skill: <absolute path of SKILL.md> · Production: back <hash> / fr
 "Context at delivery": the `context: ~Nk` from the last line of each of the front's session
 summaries (e.g.: `240k → 160k` with one "(cont.)"). Used to measure the batch later without opening
 transcripts.
-"Review": one cell per PR, `#<pr>@<short sha> ok|changes [(round/2)]`, separated by commas
+"Review": one cell per PR, last round only, `#<pr>@<short sha> ok|changes [(round/2)]`, separated by commas
 (`merge-ci.md`, "Review before merge").
 
 ## Queue (fronts waiting for a slot; at most 6 active)

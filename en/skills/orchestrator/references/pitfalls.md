@@ -46,3 +46,7 @@
   repointed the main checkout's packages to the worktree. Run the binaries directly per package
   (`./node_modules/.bin/tsc -p …`, `./node_modules/.bin/vitest run <file>`), check that the contract
   package points to the worktree, and leave the full suite to CI.
+- **Long task (deploy, build, migration) as a session background task**: a host restart (e.g.: a
+  Remote Claude agent update) kills the process and the end notice. Run it outside the session
+  (`nohup … > <log> 2>&1 &` or a service, logging to a file) and have the session only follow the
+  log (`tail`/`grep` of the end).

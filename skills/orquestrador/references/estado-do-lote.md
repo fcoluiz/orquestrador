@@ -16,7 +16,7 @@ Principal: <id> · Skill: <caminho absoluto do SKILL.md> · Produção: back <ha
 
 "Contexto ao entregar": o `contexto: ~Nk` da última linha do resumo de cada sessão da frente
 (ex.: `240k → 160k` com uma "(cont.)"). Serve para medir o lote depois sem abrir transcrições.
-"Revisão": uma célula por PR, `#<pr>@<sha curto> ok|ajustes [(rodada/2)]`, separadas por vírgula
+"Revisão": uma célula por PR, só a última rodada, `#<pr>@<sha curto> ok|ajustes [(rodada/2)]`, separadas por vírgula
 (`merge-ci.md`, "Revisão antes do merge").
 
 ## Fila (frentes esperando vaga; máximo de 6 ativas)
