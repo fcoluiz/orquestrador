@@ -33,6 +33,8 @@ e não falam com você diretamente.
   depois do ok precisa de nova conferência.
 - **Merge seguro.** A principal só mescla com CI verde e sem conflito, na ordem das dependências.
   Conflito volta para a filha dona com `git merge` da produção, nunca rebase nem force-push.
+- **Revisão antes do merge.** Antes de pedir o seu ok, cada PR passa por um revisor que não
+  escreveu o código; achado grave volta para a filha, e o veredito vem no card de merge.
 - **"Pronto" conferido.** Toda entrega de filha é verificada no git/GitHub antes de chegar a você.
 - **Quadro em toda rodada.** Cada resposta da principal termina com uma linha por frente (estado e
   quem espera o quê), para nenhuma sumir de vista por ter ficado quieta.
