@@ -71,7 +71,9 @@ e não falam com você diretamente.
   Nada roda nas outras sessões: a faixa só aparece na principal que gravou métricas, e some com
   `metricas.mjs fim` no fim do lote.
 - **Aprende com o uso.** No fim de cada lote há uma retrospectiva, e o que deu errado vira linha em
-  `armadilhas.md` (com o seu ok).
+  `armadilhas.md` (com o seu ok). No Remote Claude, a principal também propõe enviar ao projeto as
+  lições que valem para qualquer projeto, reescritas sem dados do seu: você vê o texto exato num card
+  de pergunta e decide se envia, edita ou não envia.
 
 ### Em uso real
 

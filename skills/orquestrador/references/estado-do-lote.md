@@ -55,6 +55,8 @@ backup …, migrations …, ordem …, resultado …
 - Experimento da continuação sem mensagem do dono: funcionou / recusado / não testado
 - O que deu errado ou custou caro → vira linha nova em `armadilhas.md` (ou em `limites-do-app.md`
   se for comportamento do app)
+- Lições ao projeto (SKILL.md, "Fim do lote"): texto genérico de cada uma e o resultado: enviadas
+  (accepted N, rejected …) / não enviadas (decisão do dono) / fora do Remote Claude (sem envio)
 ```
 
 No fim do lote (tudo mesclado/entregue ou o dono encerrou), a principal preenche a Retrospectiva

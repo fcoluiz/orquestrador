@@ -95,7 +95,23 @@ in every brief.
 6. **Archive** — first, check whether the Queue has a task on the same topic for this child (below).
 
 End of batch: fill in the state's Retrospective (`batch-state.md`) before archiving the last
-sessions.
+sessions. After it, **lessons for the project**:
+
+1. From the Retrospective, keep only the lessons that hold for any project (at most 5) and rewrite
+   each one generically: no paths, client or project names, code, URLs, e-mails, IPs or tokens.
+   `kind`: `armadilha` (avoidable cost, a pitfall) or `limite-do-app` (app behavior).
+2. Filter: `node "<skill folder>/scripts/metricas.mjs" licoes --texto="<pitfall>"
+   --limite="<app limit>" --lang=en ...` (or `--arquivo=<json>`). Refused → rewrite and run it again;
+   the printed JSON is the tool's exact input.
+3. Queue it: `metricas.mjs decisao --frente=batch --pergunta="Send N lessons to the project?"
+   --opcoes="Send to the project (Recommended)|Edit first|Don't send"`.
+4. Ask with the app's question card (`AskUserQuestion`): `header` "Lessons", the three options,
+   and each option's `preview` with the EXACT text of each lesson, numbered. "Edit first" → the
+   owner rewrites, the main session runs the filter again and the card comes back.
+5. Answer → `metricas.mjs decidiu --id=Dn`. Only with "Send" call `suggest_lessons` (Remote
+   Claude MCP, the same server as `start_session`) with the filter's JSON and record `accepted`
+   and `rejected` in the Retrospective. Without the tool (outside Remote Claude): record the
+   lessons in the Retrospective and tell the owner that sending only exists in Remote Claude.
 
 ## Reuse an idle child
 

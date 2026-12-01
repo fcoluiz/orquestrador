@@ -58,6 +58,8 @@ backup …, migrations …, order …, result …
 - Continuation-without-owner-message experiment: worked / refused / not tested
 - What went wrong or cost a lot → becomes a new line in `pitfalls.md` (or in `app-limits.md` if it
   is app behavior)
+- Lessons for the project (SKILL.md, "End of batch"): the generic text of each one and the result:
+  sent (accepted N, rejected …) / not sent (owner's decision) / outside Remote Claude (no sending)
 ```
 
 At the end of the batch (everything merged/delivered or the owner closed it), the main session
