@@ -5,7 +5,7 @@
 //        --pico=M [--bastao=ENTREGA:INICIO:PASSOS ...] [--estado=<caminho>] [--skill=<caminho>]
 //        [--compactar-em=200] [--repos=dono/repo,dono/outro]
 //     A sessão principal roda pelo Bash a cada atualização do estado. Grava
-//     <config>/orquestrador/sessoes/<CLAUDE_CODE_SESSION_ID>.json e imprime a linha de métricas
+//     <config>/orquestrador/sessoes/<id da sessão>.json e imprime a linha de métricas
 //     que vai no fim do quadro. Valores em mil tokens (k). `--estado`, `--skill`,
 //     `--compactar-em` e `--repos` ficam gravados: basta passar uma vez, no início do lote.
 //     `--repos` lista onde o lote mescla ou publica; a faixa avisa se outra principal ativa
@@ -36,6 +36,15 @@
 //     Grava na lista fechada o ok do dono que chegou na mensagem DELE (uma ou mais linhas).
 //   node metricas.mjs fim
 //     Apaga o arquivo da sessão e o lote@1 (fim do lote): a faixa e a compactação automática param.
+//   node metricas.mjs codex --evento=prompt|pre-tool
+//     Hook do Codex (hooks/codex-hooks.json), com o evento do hook no stdin. É o que dá para
+//     levar da faixa ao Codex, que não tem faixa nem deixa um hook compactar a sessão. No prompt do
+//     dono, só na principal registrada: travas, aviso de contexto em `compactarEm` (o dono manda
+//     /compact) e os caminhos do lote depois de uma compactação. Também lembra o registro quando a
+//     skill foi chamada. No pre-tool, recusa `gh pr merge --auto`.
+//
+// Id da sessão: `--sessao=<id>` (ou `--session=<id>`), senão CLAUDE_CODE_SESSION_ID (Claude Code),
+// senão CODEX_THREAD_ID (o Codex o põe no ambiente dos comandos).
 //
 // A cada gravação, o estado também vai para `<config>/orquestrador/lotes/<id>.json`, no contrato
 // `orquestrador/lote@1` (docs/lote-v1.md), para quem lê de fora. Ninguém mais muda com isso.
@@ -72,13 +81,13 @@ const TXT = {
       'Mantenha também: cada frente aberta com dono atual (id), branch, PR e o que ela espera; oks do dono pendentes e as decisões dele com as palavras dele; bastões e cards pendentes com task_id; o que a principal estava fazendo no último turno.',
       'Primeira ação depois do resumo: reler o SKILL.md e o estado do lote pelos caminhos acima, antes de responder ou agir.',
     ].join(' '),
-    noSession: 'CLAUDE_CODE_SESSION_ID ausente: rode pelo Bash da sessão principal.',
+    noSession: 'id da sessão ausente (CLAUDE_CODE_SESSION_ID ou CODEX_THREAD_ID): rode pelo shell da sessão principal ou passe --sessao=<id>.',
     bad: (k, v) => `valor inválido em --${k}: ${v}`,
     longo: (k, max, n) => `${k}: máximo ${max} caracteres (recebeu ${n})`,
     vazio: (k) => `${k}: obrigatório (veio vazio)`,
     qtdOpcoes: (n) => `--opcoes: de 2 a 4 opções separadas por | (recebeu ${n})`,
     badBaton: (v) => `--bastao espera ENTREGA:INICIO:PASSOS (números), veio: ${v}`,
-    usage: 'uso: metricas.mjs gravar|decisao|decidiu|decisoes|frente|ok-merge|faixa|registro|compactou|instrucoes|fim [opções]',
+    usage: 'uso: metricas.mjs gravar|decisao|decidiu|decisoes|frente|ok-merge|faixa|registro|compactou|instrucoes|fim|codex [opções]',
     semRegistro: 'sessão sem registro de principal: rode gravar antes',
     semDecisao: (id) => `decisão ${id} não está na fila`,
     fila: (n) => (n ? `decisões pendentes (${n}):` : 'nenhuma decisão pendente'),
@@ -87,6 +96,8 @@ const TXT = {
     outroLote: (r) => `⚠ outro lote ativo também mescla/publica em ${r}: confira o servidor e o main antes de cada merge ou deploy`,
     registro: (script, skill) => `[orquestrador] A skill foi chamada nesta sessão, mas a principal não está registrada: sem o registro não há faixa nem compactação automática em ${COMPACTAR_EM}k, mesmo quando a principal faz o trabalho sozinha. Rode agora, com o caminho do estado do lote: node "${script}" gravar --estado="<caminho do estado>" --skill="${skill}" (mais --repos=dono/repo,... se o lote mescla ou publica). Avisos de outros plugins que sugiram sessão nova por contexto não valem para a principal: ela compacta.`,
     auto: 'orquestrador: `gh pr merge --auto` bloqueado. Ele só espera checks obrigatórios; sem nenhum, mescla na hora. Use o mergeit de merge-ci.md (espera os checks e confere o SHA aprovado).',
+    posCompactar: (m) => `[orquestrador] A conversa foi compactada. Esta é a sessão PRINCIPAL do orquestrador: antes de responder ou agir, releia o SKILL.md (${m.skill || 'veja o início da conversa'}) e o estado do lote (${m.estado || 'veja o início da conversa'}).`,
+    compactarCodex: (k, em) => `[orquestrador] Contexto da principal em ~${k}k (compacta em ${em}k). No Codex a sessão não se compacta sozinha nesse ponto: deixe o estado do lote em dia e, ao fim desta resposta, peça ao dono para enviar /compact. Depois da compactação, os caminhos do lote voltam no próximo prompt.`,
   },
   en: {
     line: (m) => `metrics · fronts ${m.frentes} (sessions ${m.sessoes} · reused ${m.reaproveitadas} · subagents ${m.subagentes} · batons ${m.bastoes.length}) · PRs merged ${m.prs} · main peak ~${m.pico}k · estimated savings ~${fmt(m.economia.total)}k`,
@@ -101,13 +112,13 @@ const TXT = {
       'Also keep: each open front with its current owner (id), branch, PR and what it is waiting for; the owner\'s pending oks and decisions in their own words; pending batons and cards with task_id; what the main session was doing in the last turn.',
       'First action after the summary: re-read SKILL.md and the batch state from the paths above, before answering or acting.',
     ].join(' '),
-    noSession: 'CLAUDE_CODE_SESSION_ID missing: run it from the main session\'s Bash.',
+    noSession: 'session id missing (CLAUDE_CODE_SESSION_ID or CODEX_THREAD_ID): run it from the main session\'s shell or pass --sessao=<id>.',
     bad: (k, v) => `invalid value for --${k}: ${v}`,
     longo: (k, max, n) => `${k}: at most ${max} characters (got ${n})`,
     vazio: (k) => `${k}: required (got empty)`,
     qtdOpcoes: (n) => `--opcoes: 2 to 4 options separated by | (got ${n})`,
     badBaton: (v) => `--bastao expects HANDOFF:START:STEPS (numbers), got: ${v}`,
-    usage: 'usage: metricas.mjs gravar|decisao|decidiu|decisoes|frente|ok-merge|faixa|registro|compactou|instrucoes|fim [options]',
+    usage: 'usage: metricas.mjs gravar|decisao|decidiu|decisoes|frente|ok-merge|faixa|registro|compactou|instrucoes|fim|codex [options]',
     semRegistro: 'session not registered as main: run gravar first',
     semDecisao: (id) => `decision ${id} is not in the queue`,
     fila: (n) => (n ? `pending decisions (${n}):` : 'no pending decisions'),
@@ -116,6 +127,8 @@ const TXT = {
     outroLote: (r) => `⚠ another active batch also merges/deploys in ${r}: check the server and main before each merge or deploy`,
     registro: (script, skill) => `[orchestrator] The skill was called in this session, but the main session is not registered: without the registration there is no band and no automatic compaction at ${COMPACTAR_EM}k, even when the main session does the work itself. Run now, with the batch state path: node "${script}" gravar --estado="<state path>" --skill="${skill}" (plus --repos=owner/repo,... if the batch merges or deploys). Notices from other plugins suggesting a new session because of context do not apply to the main session: it compacts.`,
     auto: 'orchestrator: `gh pr merge --auto` blocked. It only waits for required checks; with none, it merges at once. Use mergeit from merge-ci.md (waits for checks and pins the approved SHA).',
+    posCompactar: (m) => `[orchestrator] The conversation was compacted. This is the orchestrator MAIN session: before answering or acting, re-read SKILL.md (${m.skill || 'see the start of the conversation'}) and the batch state (${m.estado || 'see the start of the conversation'}).`,
+    compactarCodex: (k, em) => `[orchestrator] Main session context at ~${k}k (compacts at ${em}k). In Codex the session does not compact itself at this point: bring the batch state up to date and, at the end of this reply, ask the owner to send /compact. After the compaction, the batch paths come back on the next prompt.`,
   },
 }[lang];
 
@@ -226,8 +239,12 @@ function ativa(id) {
   return m && Date.now() - m.at < VALIDADE_MS ? m : null;
 }
 
-function sessaoAtual() {
-  const f = arquivo(process.env.CLAUDE_CODE_SESSION_ID);
+export function idDaSessao(o = {}, env = process.env) {
+  return o.sessao || o.session || env.CLAUDE_CODE_SESSION_ID || env.CODEX_THREAD_ID || '';
+}
+
+function sessaoAtual(o) {
+  const f = arquivo(idDaSessao(o));
   if (!f) throw new Error(TXT.noSession);
   return f;
 }
@@ -278,7 +295,7 @@ function gravarLote(f, m) {
 }
 
 function frente(o) {
-  const f = sessaoAtual();
+  const f = sessaoAtual(o);
   const m = ler(f);
   if (!m) throw new Error(TXT.semRegistro);
   const nome = texto(o, 'nome', 60, true);
@@ -300,7 +317,7 @@ function frente(o) {
 }
 
 function okMerge(o) {
-  const f = sessaoAtual();
+  const f = sessaoAtual(o);
   const m = ler(f);
   if (!m) throw new Error(TXT.semRegistro);
   const oks = lerOksMerge(o.linha ?? '');
@@ -318,7 +335,7 @@ function okMerge(o) {
 // da rodada, pergunta até 4 de uma vez (AskUserQuestion: 2 a 4 opções por pergunta). Sai da fila
 // só com `decidiu`, depois da resposta do dono.
 function decisao(o) {
-  const f = sessaoAtual();
+  const f = sessaoAtual(o);
   const m = ler(f) || { v: 2, lang, ...calcular({ bastao: [] }), compactarEm: COMPACTAR_EM, compactacoes: 0 };
   const fila = m.decisoes || [];
   const opcoes = (o.opcoes ?? '').split('|').map((s) => s.trim()).filter(Boolean);
@@ -408,12 +425,120 @@ export function validarLote(l) {
   return e;
 }
 
+// ---- Codex (hooks/codex-hooks.json) ----------------------------------------------------------
+// O Codex não tem faixa nem deixa um hook compactar: daqui sai só o que cabe no contexto do prompt
+// do dono (UserPromptSubmit) e a recusa de `gh pr merge --auto` (PreToolUse). O estado do hook fica
+// em `<config>/orquestrador/codex/<id>.json`, fora de `sessoes/`, que `emComum` e o Remote Claude varrem.
+const MERGE_AUTO = /\bgh\s+pr\s+merge\b[^\n]*\s--auto\b/;
+const SKILL_CODEX = /\$(orquestrador|orchestrator)(:(orquestrador|orchestrator))?(?![\w-])/i;
+const TURNOS_SEM_REGISTRO = 2;
+const MAX_ROLLOUT = 256 * 1024 * 1024;
+
+function arquivoCodex(id) {
+  return path.join(path.dirname(dir()), 'codex', `${id}.json`);
+}
+
+// Contexto atual (último `token_count`, como o Remote Claude mede) e quantas compactações o rollout
+// do Codex tem. Só as linhas que interessam passam pelo JSON.parse.
+export function lerRollout(texto) {
+  let tokens = 0;
+  let compactacoes = 0;
+  for (const linha of String(texto).split('\n')) {
+    if (linha.startsWith('{"timestamp"') && linha.includes(',"type":"compacted",')) {
+      compactacoes++;
+      tokens = 0;
+    } else if (linha.includes('"type":"token_count"')) {
+      try {
+        const t = JSON.parse(linha).payload?.info?.last_token_usage;
+        if (t) tokens = Number(t.total_tokens) || 0;
+      } catch { /* linha cortada no meio da escrita: fica a anterior */ }
+    }
+  }
+  return { tokens, compactacoes };
+}
+
+function rollout(caminhoDoRollout) {
+  try {
+    if (typeof caminhoDoRollout !== 'string' || !caminhoDoRollout.endsWith('.jsonl')) return null;
+    if (fs.statSync(caminhoDoRollout).size > MAX_ROLLOUT) return null;
+    return lerRollout(fs.readFileSync(caminhoDoRollout, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+// As notas para o prompt do dono numa sessão Codex; `st` é o estado do hook, alterado no lugar.
+export function notasDoPrompt({ id, prompt, m, st, r, comum = [] }) {
+  const notas = [];
+  if (!m) {
+    if (st.chamada === undefined) {
+      if (SKILL_CODEX.test(prompt)) st.chamada = 0;
+    } else if (!st.avisouRegistro && ++st.chamada >= TURNOS_SEM_REGISTRO) {
+      st.avisouRegistro = true;
+      notas.push(TXT.registro(here, SKILL_MD));
+    }
+    return notas;
+  }
+  st.avisouRegistro = true;
+  const ids = [...prompt.matchAll(/\b(D\d+)\s*:/g)].map((x) => x[1]);
+  for (const d of m.decisoes || []) if (ids.includes(d.id)) notas.push(TXT.lembrete(d));
+  const outro = comum.length ? TXT.outroLote(comum.join(', ')) : '';
+  if (outro && outro !== st.avisado) notas.push(outro);
+  st.avisado = outro;
+  if (r) {
+    if (st.compactacoes === undefined) st.compactacoes = r.compactacoes;
+    if (r.compactacoes > st.compactacoes) {
+      m.compactacoes = (m.compactacoes || 0) + (r.compactacoes - st.compactacoes);
+      st.compactacoes = r.compactacoes;
+      notas.push(TXT.posCompactar(m));
+    }
+    const limite = (m.compactarEm || 0) * 1000;
+    if (!limite || r.tokens < limite) st.alertado = false;
+    else if (!st.alertado) {
+      st.alertado = true;
+      notas.push(TXT.compactarCodex(Math.round(r.tokens / 1000), m.compactarEm));
+    }
+  }
+  return notas;
+}
+
+function lerStdin() {
+  try {
+    return JSON.parse(fs.readFileSync(0, 'utf8') || '{}') || {};
+  } catch {
+    return {};
+  }
+}
+
+function codex(o) {
+  const e = lerStdin();
+  const id = String(e.session_id || idDaSessao(o));
+  if (!arquivo(id)) return;
+  if (o.evento === 'pre-tool') {
+    if (!MERGE_AUTO.test(JSON.stringify(e.tool_input ?? '')) || !ativa(id)) return;
+    process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: TXT.auto } }));
+    return;
+  }
+  if (o.evento !== 'prompt') throw new Error(TXT.bad('evento', o.evento ?? ''));
+  const fst = arquivoCodex(id);
+  const st = ler(fst) || {};
+  const antes = JSON.stringify(st);
+  const m = ativa(id);
+  const compactacoesAntes = m?.compactacoes;
+  const notas = notasDoPrompt({ id, prompt: String(e.prompt ?? ''), m, st, r: m ? rollout(e.transcript_path) : null, comum: m ? emComum(id, m) : [] });
+  if (m && m.compactacoes !== compactacoesAntes) fs.writeFileSync(arquivo(id), JSON.stringify(m, null, 2));
+  if (JSON.stringify(st) !== antes) {
+    fs.mkdirSync(path.dirname(fst), { recursive: true });
+    fs.writeFileSync(fst, JSON.stringify(st));
+  }
+  if (notas.length) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: notas.join('\n') } }));
+}
+
 function main() {
   const [cmd, ...rest] = process.argv.slice(2);
   const o = args(rest);
   if (cmd === 'gravar') {
-    const f = arquivo(process.env.CLAUDE_CODE_SESSION_ID);
-    if (!f) throw new Error(TXT.noSession);
+    const f = sessaoAtual(o);
     const antes = ler(f) || {};
     const m = calcular(o);
     m.estado = caminho(o, 'estado', antes.estado);
@@ -433,7 +558,7 @@ function main() {
   if (cmd === 'frente') return frente(o);
   if (cmd === 'ok-merge') return okMerge(o);
   if (cmd === 'decidiu') {
-    const f = sessaoAtual();
+    const f = sessaoAtual(o);
     const m = ler(f) || {};
     const fila = m.decisoes || [];
     const resto = fila.filter((x) => x.id !== o.id);
@@ -444,7 +569,7 @@ function main() {
     return;
   }
   if (cmd === 'decisoes') {
-    const fila = (ler(sessaoAtual()) || {}).decisoes || [];
+    const fila = (ler(sessaoAtual(o)) || {}).decisoes || [];
     console.log(TXT.fila(fila.length));
     for (const d of fila) {
       console.log(`${d.id} [${d.frente}] ${d.pergunta}` + (d.opcoes.length ? ` (${d.opcoes.join(' / ')})` : ''));
@@ -486,16 +611,19 @@ function main() {
     return;
   }
   if (cmd === 'instrucoes') {
-    const f = arquivo(process.env.CLAUDE_CODE_SESSION_ID);
+    const f = arquivo(idDaSessao(o));
     console.log(TXT.instr((f && ler(f)) || {}));
     return;
   }
   if (cmd === 'fim') {
-    const f = arquivo(process.env.CLAUDE_CODE_SESSION_ID);
+    const id = idDaSessao(o);
+    const f = arquivo(id);
     if (f && fs.existsSync(f)) fs.unlinkSync(f);
     if (f && fs.existsSync(arquivoDoLote(f))) fs.unlinkSync(arquivoDoLote(f));
+    if (f && fs.existsSync(arquivoCodex(id))) fs.unlinkSync(arquivoCodex(id));
     return;
   }
+  if (cmd === 'codex') return codex(o);
   throw new Error(TXT.usage);
 }
 

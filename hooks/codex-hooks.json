@@ -1,0 +1,28 @@
+{
+  "description": "Codex hooks for the orchestrator (loaded by Remote Claude in Codex threads): owner-prompt notes for the registered main session and the gh pr merge --auto refusal.",
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${PLUGIN_ROOT}/skills/orquestrador/scripts/metricas.mjs\" codex --evento=prompt",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${PLUGIN_ROOT}/skills/orquestrador/scripts/metricas.mjs\" codex --evento=pre-tool",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
