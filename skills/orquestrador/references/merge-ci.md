@@ -12,14 +12,21 @@
 ## Revisão antes do merge (antes de pedir o ok ao dono)
 - Com o PR aberto e o CI verde, a principal abre um **revisor independente**, que não escreveu o
   código: subagente só leitura por padrão (ou `/code-review` quando o host tiver); sessão nova só
-  para PR grande. Ele recebe o número do PR, o brief da frente e o relatório da filha, e devolve:
-  achados **graves** (bug, segurança, perda de dado, contrato quebrado), **menores**, e veredito
-  `ok` | `ajustes`. A principal não lê o diff.
+  para PR grande. Ele recebe o número do PR, o SHA do head, o brief da frente e o relatório da
+  filha, e devolve: achados **graves** (bug, segurança, perda de dado, contrato quebrado),
+  **menores**, e veredito `ok` | `ajustes`. A principal não lê o diff.
 - Grave → volta à filha (dono atual) para corrigir antes de perguntar ao dono; depois do push, nova
   revisão. Menores e veredito vão numa linha no `description` da opção de merge do card (ex.:
   `Revisão: ok · 2 menores (nome de variável, log verboso)`).
-- Registrar no estado (coluna "Revisão" da tabela de frentes, por PR: `ok` | `ajustes` |
-  `grave → filha`). O revisor conta como subagente nas métricas (`--subagentes`).
+- **No máximo 2 revisões por PR.** Depois da segunda, a principal leva os achados que sobraram ao
+  dono (na pergunta de merge) em vez de outra volta.
+- **A revisão vale para o SHA revisado.** Head mudou depois dela (conflito, push novo) → nova
+  revisão antes do merge, contando no teto.
+- Veredito `ok` do revisor **nunca** substitui o ok de merge do dono.
+- Registrar só na coluna "Revisão" da tabela de frentes, uma célula por PR com SHA curto, veredito
+  e rodada quando houver mais de uma: `#12@dd726e2 ok`, `#12@<sha> ajustes (2/2)`; vários PRs
+  separados por vírgula. O revisor **não** entra nas métricas (é trabalho a mais, não substitui
+  sessão).
 
 ## Merge (com um ok do dono por lote)
 - **O ok vale para uma lista fechada:** ao receber o ok, a principal grava no estado cada PR com o

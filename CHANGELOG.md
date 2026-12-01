@@ -9,8 +9,10 @@
   gets the PR number, the front's brief and the report, and returns serious findings (bug,
   security, data loss, broken contract), minor ones and a verdict `ok` | `changes`; the main
   session does not read the diff. Serious → back to the child before asking the owner; minor
-  findings and the verdict go in one line in the `description` of the card's merge option. The
-  state gets a "Review" column per PR, and the reviewer counts as a subagent in the metrics.
+  findings and the verdict go in one line in the `description` of the card's merge option. At most
+  2 reviews per PR (then the findings go to the owner); a head that changes after the review needs
+  a new one; the reviewer's `ok` never replaces the owner's merge ok. The state gets a "Review"
+  column (`#12@dd726e2 ok`); the reviewer stays out of the metrics.
 
 ### Fixed
 - Baton savings when the host cuts the session (`bastao.md` / `baton.md`, "Host that cuts the
