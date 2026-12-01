@@ -21,10 +21,12 @@
 - **At most 2 reviews per PR.** After the second, the main session takes the remaining findings to
   the owner (in the merge question) instead of another round.
 - **The review holds for the reviewed SHA.** Head changed after it (conflict, new push) → a new
-  review before the merge, counting toward the cap.
+  review before the merge, counting toward the cap. Cap used up and head changed → the main session
+  takes it to the owner, who decides to merge without a new review or to ask for another.
+- A serious finding still open after 2/2 → goes to the owner; **never** an automatic merge.
 - The reviewer's `ok` verdict **never** replaces the owner's merge ok.
-- Record it only in the "Review" column of the fronts table, one cell per PR with short SHA, verdict
-  and round when there was more than one: `#12@dd726e2 ok`, `#12@<sha> changes (2/2)`; several PRs
+- Record it only in the "Review" column of the fronts table, one cell per PR with **only the last
+  round** (short SHA, verdict and round when there was more than one): `#12@dd726e2 ok`, `#12@<sha> changes (2/2)`; several PRs
   separated by commas. The reviewer does **not** go into the metrics (it is extra work, it does not
   replace a session).
 
@@ -40,6 +42,8 @@
   covers that PR at that SHA and joins the same closed list: record it with
   `metricas.mjs ok-merge --linha="<the lines>"` and in the state. Merge only if the head is exactly
   that SHA (`--match-head-commit <sha40>`); a different head → do not merge, ask again.
+- Before merging, check that the `--match-head-commit` SHA is the one from the last review ("Review"
+  column); different → "Review before merge" (a new review, or the owner if the cap is used up).
 - Order from the state's dependency table. Stacked PRs only after the base; before that, check
   that only their own commits remain (`gh api repos/<r>/compare/<prod>...<branch>` → `ahead_by`).
 - Use the repository's method (e.g.: `gh pr merge --merge`).

@@ -44,3 +44,7 @@
   pacotes da checkout principal para o worktree. Rodar os binários direto por pacote
   (`./node_modules/.bin/tsc -p …`, `./node_modules/.bin/vitest run <arquivo>`), conferir que o
   pacote do contrato aponta para o worktree, e deixar a suíte completa para o CI.
+- **Tarefa longa (deploy, build, migração) como tarefa em segundo plano da sessão**: um reinício do
+  host (ex.: atualização do agent do Remote Claude) mata o processo e o aviso de fim. Rodar fora da
+  sessão (`nohup … > <log> 2>&1 &` ou serviço, com log em arquivo) e a sessão só acompanha o log
+  (`tail`/`grep` do fim).

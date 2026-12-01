@@ -14,7 +14,15 @@
   a new one; the reviewer's `ok` never replaces the owner's merge ok. The state gets a "Review"
   column (`#12@dd726e2 ok`); the reviewer stays out of the metrics.
 
+- `armadilhas.md` / `pitfalls.md`: long tasks (deploy, build, migration) don't run as a session
+  background task (a host restart, e.g. a Remote Claude agent update, kills the process and the end
+  notice); run them outside the session (`nohup`/a service with a log file) and follow the log.
+
 ### Fixed
+- Review before merge, edge cases: cap used up and head changed → the owner decides (merge without
+  a new review or ask for another); a serious finding open after 2/2 → the owner, never an automatic
+  merge; the "Review" cell keeps only the last round per PR; before merging, the
+  `--match-head-commit` SHA must be the reviewed one. Step 4 of the SKILL.md cycle re-wrapped.
 - Baton savings when the host cuts the session (`bastao.md` / `baton.md`, "Host that cuts the
   session"): batches showed savings 0 because the handoff context was missing. The cut now always
   counts in `--bastao`: handoff = the predecessor's context at the cut (Remote Claude's "continued

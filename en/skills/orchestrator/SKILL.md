@@ -88,11 +88,12 @@ in every brief.
    session checks the commits and records them in the state.
 3. **PR** — with the owner's ok for PRs, the main session tells the child (current owner) to push
    and open the PR.
-4. **Merge** — before asking for the ok, each PR with green CI goes through an independent reviewer
-   (read-only subagent or `/code-review`); serious findings go back to the child, minor ones and the
-   verdict go in the merge card (`merge-ci.md`, "Review before merge"). With one owner ok
-   per batch, record the PR+SHA list and merge in order, only on green CI and with no conflict
-   (`merge-ci.md`). Conflict → the child does `git merge` from production (never rebase).
+4. **Merge** — before asking for the ok, each PR with green CI goes through an independent
+   reviewer (read-only subagent or `/code-review`); serious findings go back to the child, minor
+   ones and the verdict go in the merge card (`merge-ci.md`, "Review before merge"). With one
+   owner ok per batch, record the PR+SHA list and merge in order, only on green CI, with no
+   conflict and with the reviewed SHA (`merge-ci.md`). Conflict → the child does `git merge` from
+   production (never rebase).
 5. **Deploy/migration** — only on the owner's explicit request, following the project's runbook.
 6. **Archive** — first, check whether the Queue has a task on the same topic for this child (below).
 
