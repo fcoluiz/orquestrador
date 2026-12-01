@@ -429,20 +429,23 @@ export function validarLote(l) {
 // O Codex não tem faixa nem deixa um hook compactar: daqui sai só o que cabe no contexto do prompt
 // do dono (UserPromptSubmit) e a recusa de `gh pr merge --auto` (PreToolUse). O estado do hook fica
 // em `<config>/orquestrador/codex/<id>.json`, fora de `sessoes/`, que `emComum` e o Remote Claude varrem.
-const MERGE_AUTO = /\bgh\s+pr\s+merge\b[^\n]*\s--auto\b/;
+// Sobre o comando cru: aspas antes do `--auto` também contam (`gh pr merge 5 "--auto"`).
+export const MERGE_AUTO_CODEX = /\bgh\s+pr\s+merge\b[^\n]*[\s'"]--auto\b/;
 const SKILL_CODEX = /\$(orquestrador|orchestrator)(:(orquestrador|orchestrator))?(?![\w-])/i;
 const TURNOS_SEM_REGISTRO = 2;
-const MAX_ROLLOUT = 256 * 1024 * 1024;
+// O hook lê só o trecho novo do rollout desde o último prompt, e no máximo isto de uma vez (o fim).
+const MAX_LEITURA = 32 * 1024 * 1024;
 
 function arquivoCodex(id) {
   return path.join(path.dirname(dir()), 'codex', `${id}.json`);
 }
 
 // Contexto atual (último `token_count`, como o Remote Claude mede) e quantas compactações o rollout
-// do Codex tem. Só as linhas que interessam passam pelo JSON.parse.
-export function lerRollout(texto) {
-  let tokens = 0;
-  let compactacoes = 0;
+// do Codex tem, continuando de `antes` (o que já foi lido). Só as linhas que interessam passam pelo
+// JSON.parse.
+export function lerRollout(texto, antes = {}) {
+  let tokens = antes.tokens || 0;
+  let compactacoes = antes.compactacoes || 0;
   for (const linha of String(texto).split('\n')) {
     if (linha.startsWith('{"timestamp"') && linha.includes(',"type":"compacted",')) {
       compactacoes++;
@@ -457,13 +460,28 @@ export function lerRollout(texto) {
   return { tokens, compactacoes };
 }
 
-function rollout(caminhoDoRollout) {
+// Lê do `offset` guardado até a última linha completa e devolve o novo estado
+// `{ path, offset, tokens, compactacoes }`. Outro arquivo, ou um menor que o offset, recomeça do zero.
+// Mais de MAX_LEITURA novo: lê só o fim (pode perder uma compactação antiga; o contexto sai certo).
+// Qualquer erro: null, e o hook segue sem as notas do rollout.
+export function rollout(caminhoDoRollout, prev, maxLeitura = MAX_LEITURA) {
+  let fd;
   try {
     if (typeof caminhoDoRollout !== 'string' || !caminhoDoRollout.endsWith('.jsonl')) return null;
-    if (fs.statSync(caminhoDoRollout).size > MAX_ROLLOUT) return null;
-    return lerRollout(fs.readFileSync(caminhoDoRollout, 'utf8'));
+    const size = fs.statSync(caminhoDoRollout).size;
+    const base = prev && prev.path === caminhoDoRollout && Number.isInteger(prev.offset) && prev.offset <= size
+      ? prev : { path: caminhoDoRollout, offset: 0, tokens: 0, compactacoes: 0 };
+    const inicio = Math.max(base.offset, size - maxLeitura);
+    const buf = Buffer.alloc(size - inicio);
+    fd = fs.openSync(caminhoDoRollout, 'r');
+    const lidos = fs.readSync(fd, buf, 0, buf.length, inicio);
+    const fim = buf.subarray(0, lidos).lastIndexOf(0x0a) + 1;
+    const r = lerRollout(buf.subarray(0, fim).toString('utf8'), base);
+    return { path: caminhoDoRollout, offset: inicio + fim, ...r };
   } catch {
     return null;
+  } finally {
+    if (fd !== undefined) try { fs.closeSync(fd); } catch { /* já fechado */ }
   }
 }
 
@@ -510,23 +528,43 @@ function lerStdin() {
   }
 }
 
+// O comando do Bash do Codex como o modelo o mandou: texto, ou lista de argumentos.
+export function comandoDoTool(input) {
+  const c = input && typeof input === 'object' ? input.command : input;
+  if (typeof c === 'string') return c;
+  if (Array.isArray(c)) return c.map(String).join(' ');
+  return '';
+}
+
+// Um hook nunca derruba a sessão: qualquer erro sai calado, com código 0.
 function codex(o) {
+  try {
+    codexHook(o);
+  } catch { /* falha aberta */ }
+}
+
+function codexHook(o) {
   const e = lerStdin();
   const id = String(e.session_id || idDaSessao(o));
   if (!arquivo(id)) return;
   if (o.evento === 'pre-tool') {
-    if (!MERGE_AUTO.test(JSON.stringify(e.tool_input ?? '')) || !ativa(id)) return;
+    if (!MERGE_AUTO_CODEX.test(comandoDoTool(e.tool_input)) || !ativa(id)) return;
     process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: TXT.auto } }));
     return;
   }
-  if (o.evento !== 'prompt') throw new Error(TXT.bad('evento', o.evento ?? ''));
+  if (o.evento !== 'prompt') return;
   const fst = arquivoCodex(id);
   const st = ler(fst) || {};
   const antes = JSON.stringify(st);
   const m = ativa(id);
   const compactacoesAntes = m?.compactacoes;
-  const notas = notasDoPrompt({ id, prompt: String(e.prompt ?? ''), m, st, r: m ? rollout(e.transcript_path) : null, comum: m ? emComum(id, m) : [] });
-  if (m && m.compactacoes !== compactacoesAntes) fs.writeFileSync(arquivo(id), JSON.stringify(m, null, 2));
+  let r = null;
+  if (m) {
+    r = rollout(e.transcript_path, st.rollout);
+    if (r) st.rollout = { path: r.path, offset: r.offset, tokens: r.tokens, compactacoes: r.compactacoes };
+  }
+  const notas = notasDoPrompt({ id, prompt: String(e.prompt ?? ''), m, st, r, comum: m ? emComum(id, m) : [] });
+  if (m && m.compactacoes !== compactacoesAntes) salvar(arquivo(id), m);
   if (JSON.stringify(st) !== antes) {
     fs.mkdirSync(path.dirname(fst), { recursive: true });
     fs.writeFileSync(fst, JSON.stringify(st));
