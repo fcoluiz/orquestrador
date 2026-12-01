@@ -36,3 +36,13 @@
   rerun the positive cases already labeled.
 - **Pending migrations**: compare the directory the runner actually reads with the table of
   applied migrations; don't assume the path.
+- **Host worktree starts from local `main`**: `start_session` with `use_worktree` cuts the branch
+  from local `main` (seen 65 commits behind `origin/main`) and rejects `source_branch=origin/main`.
+  The brief tells the child to run `git fetch origin && git merge --ff-only origin/main` before its
+  first commit. Two parallel `start_session` calls with worktrees can collide in `git worktree add`:
+  open one at a time.
+- **`node_modules` borrowed through a junction/symlink** (workaround for a slow install): never run
+  `pnpm -r …`, `pnpm install` or anything that triggers an install; pnpm follows the link and
+  repointed the main checkout's packages to the worktree. Run the binaries directly per package
+  (`./node_modules/.bin/tsc -p …`, `./node_modules/.bin/vitest run <file>`), check that the contract
+  package points to the worktree, and leave the full suite to CI.

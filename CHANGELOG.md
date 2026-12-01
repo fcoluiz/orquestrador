@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- `armadilhas.md` / `pitfalls.md`: host worktrees start from a stale local `main` (fast-forward
+  `origin/main` first; open worktree sessions one at a time), and never run `pnpm -r`/`pnpm install`
+  over a `node_modules` borrowed through a junction (it repoints the main checkout).
+
 ## [1.13.0] — 2026-11-30
 
 ### Added
