@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { idDaSessao, lerRollout, notasDoPrompt } from '../skills/orquestrador/scripts/metricas.mjs';
+import { MERGE_AUTO_CODEX, comandoDoTool, idDaSessao, lerRollout, notasDoPrompt, rollout } from '../skills/orquestrador/scripts/metricas.mjs';
 
 const raiz = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SCRIPTS = [
@@ -29,6 +29,8 @@ function config() {
 
 const linha = (o) => JSON.stringify({ timestamp: '2026-11-30T00:00:00.000Z', ordinal: 1, ...o });
 const tokens = (n) => linha({ type: 'event_msg', payload: { type: 'token_count', info: { last_token_usage: { input_tokens: n - 10, total_tokens: n } } } });
+const N = '\n';
+const PARCIAL = '{"timestamp":"x","type":"event_msg"';
 const compactado = linha({ type: 'compacted', payload: { message: '', replacement_history: [] } });
 
 test('id da sessão: --sessao > --session > CLAUDE_CODE_SESSION_ID > CODEX_THREAD_ID', () => {
@@ -94,7 +96,7 @@ test('verbo codex: prompt e pre-tool com o evento do hook no stdin', () => {
   const dir = config();
   const env = { CLAUDE_CONFIG_DIR: dir };
   const rol = path.join(dir, 'rollout-x.jsonl');
-  fs.writeFileSync(rol, [tokens(240000)].join('\n'));
+  fs.writeFileSync(rol, tokens(240000) + N);
   const merge = JSON.stringify({ session_id: 'th-1', tool_name: 'Bash', tool_input: { command: 'gh pr merge 5 --squash --auto' } });
   // Sem registro: nada, nem a recusa.
   assert.equal(rodar(['codex', '--evento=pre-tool'], { env, stdin: merge }).out, '');
@@ -107,7 +109,7 @@ test('verbo codex: prompt e pre-tool com o evento do hook no stdin', () => {
   const ctx = JSON.parse(p.out).hookSpecificOutput;
   assert.equal(ctx.hookEventName, 'UserPromptSubmit');
   assert.match(ctx.additionalContext, /~240k/);
-  fs.appendFileSync(rol, '\n' + compactado + '\n' + tokens(20000));
+  fs.appendFileSync(rol, compactado + N + tokens(20000) + N);
   const pos = JSON.parse(rodar(['codex', '--evento=prompt'], { env, stdin: JSON.stringify({ session_id: 'th-1', prompt: 'segue', transcript_path: rol }) }).out);
   assert.match(pos.hookSpecificOutput.additionalContext, /compactada/);
   const reg = JSON.parse(fs.readFileSync(path.join(dir, 'orquestrador', 'sessoes', 'th-1.json'), 'utf8'));
@@ -135,4 +137,51 @@ test('codex-hooks.json no formato que o Remote Claude aceita, apontando para o s
     }
   }
   assert.equal(fs.readFileSync(path.join(raiz, SCRIPTS[0][1]), 'utf8'), fs.readFileSync(path.join(raiz, SCRIPTS[1][1]), 'utf8'), 'metricas.mjs pt e en iguais');
+});
+
+test('rollout incremental: lê só o trecho novo, recomeça noutro arquivo e lê só o fim acima do teto', () => {
+  const dir = config();
+  const f = path.join(dir, 'rollout-y.jsonl');
+  fs.writeFileSync(f, tokens(1000) + '\n' + tokens(5000) + '\n');
+  const a = rollout(f, undefined);
+  assert.equal(a.tokens, 5000);
+  assert.equal(a.offset, fs.statSync(f).size);
+  fs.appendFileSync(f, compactado + N + tokens(7000) + N + PARCIAL);
+  const b = rollout(f, a);
+  assert.deepEqual([b.tokens, b.compactacoes], [7000, 1]);
+  assert.ok(b.offset < fs.statSync(f).size, 'linha incompleta fica para a próxima leitura');
+  assert.deepEqual(rollout(f, b), { ...b }, 'sem linha nova, nada muda');
+  const c = rollout(f, { ...b, path: path.join(dir, 'outro.jsonl') });
+  assert.deepEqual([c.tokens, c.compactacoes], [7000, 1]);
+  const d = rollout(f, undefined, Buffer.byteLength(N + tokens(7000) + N + PARCIAL));
+  assert.deepEqual([d.tokens, d.compactacoes], [7000, 0], 'acima do teto lê só o fim');
+  assert.equal(rollout(path.join(dir, 'nao-existe.jsonl'), undefined), null);
+});
+
+test('merge --auto no comando cru: tab, aspas e lista de argumentos', () => {
+  for (const c of ['gh pr merge 5\t--auto', 'gh pr merge 5 "--auto"', "gh pr merge 5 '--auto' --squash"]) assert.ok(MERGE_AUTO_CODEX.test(c), c);
+  assert.ok(!MERGE_AUTO_CODEX.test('gh pr merge 5 --squash'));
+  assert.equal(comandoDoTool({ command: ['gh', 'pr', 'merge', '5', '--auto'] }), 'gh pr merge 5 --auto');
+  assert.equal(comandoDoTool({ command: 'ls' }), 'ls');
+  assert.equal(comandoDoTool(null), '');
+});
+
+test('verbo codex falha aberto e regrava o lote@1 ao contar compactação', () => {
+  const dir = config();
+  const env = { CLAUDE_CONFIG_DIR: dir };
+  assert.deepEqual([rodar(['codex', '--evento=prompt'], { env, stdin: '{quebrado' }).code, rodar(['codex', '--evento=xyz'], { env, stdin: '{}' }).code], [0, 0]);
+  assert.equal(rodar(['gravar', '--sessao=th-2', '--estado=E', '--skill=S'], { env }).code, 0);
+  const rol = path.join(dir, 'rollout-z.jsonl');
+  fs.writeFileSync(rol, tokens(1000) + '\n');
+  const ev = JSON.stringify({ session_id: 'th-2', prompt: 'segue', transcript_path: rol });
+  rodar(['codex', '--evento=prompt'], { env, stdin: ev });
+  fs.appendFileSync(rol, compactado + '\n');
+  rodar(['codex', '--evento=prompt'], { env, stdin: ev });
+  const st = JSON.parse(fs.readFileSync(path.join(dir, 'orquestrador', 'codex', 'th-2.json'), 'utf8'));
+  assert.equal(st.rollout.offset, fs.statSync(rol).size);
+  const lote = JSON.parse(fs.readFileSync(path.join(dir, 'orquestrador', 'lotes', 'th-2.json'), 'utf8'));
+  assert.equal(lote.session, 'th-2');
+  // Estado ilegível no disco não derruba o hook.
+  fs.writeFileSync(path.join(dir, 'orquestrador', 'codex', 'th-2.json'), '{x');
+  assert.equal(rodar(['codex', '--evento=prompt'], { env, stdin: ev }).code, 0);
 });
