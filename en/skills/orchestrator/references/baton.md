@@ -20,7 +20,10 @@ the successor by itself at the end of a turn: this protocol does **not** apply.
   handoff), in the same worktree, from the report and git.
 - Main session: no "(cont.)" card for that front. End-of-turn notice from a new id of the front →
   update "current owner" in the state (the successor inherits the parent, so it is still the main
-  session's child). With handoff and start context known, count it as a handoff in `--bastao`.
+  session's child). Count it as a handoff in `--bastao`: handoff = the predecessor's context at the
+  cut (Remote Claude shows it in "continued from … (~Nk)"; without that number, use the batch's
+  `compactarEm`), start = the `context: ~Nk` of the successor's first report, steps = the
+  successor's until the end.
 
 ## Files (in the batch's notes folder, absolute path set by the main session)
 

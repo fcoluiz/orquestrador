@@ -88,9 +88,11 @@ in every brief.
    session checks the commits and records them in the state.
 3. **PR** — with the owner's ok for PRs, the main session tells the child (current owner) to push
    and open the PR.
-4. **Merge** — with one owner ok per batch, record the PR+SHA list and merge in order, only on green
-   CI and with no conflict (`merge-ci.md`). Conflict → the child does `git merge` from production
-   (never rebase).
+4. **Merge** — before asking for the ok, each PR with green CI goes through an independent reviewer
+   (read-only subagent or `/code-review`); serious findings go back to the child, minor ones and the
+   verdict go in the merge card (`merge-ci.md`, "Review before merge"). With one owner ok
+   per batch, record the PR+SHA list and merge in order, only on green CI and with no conflict
+   (`merge-ci.md`). Conflict → the child does `git merge` from production (never rebase).
 5. **Deploy/migration** — only on the owner's explicit request, following the project's runbook.
 6. **Archive** — first, check whether the Queue has a task on the same topic for this child (below).
 
@@ -186,7 +188,7 @@ that cuts the session").
   band above the prompt (when the skill comes from the plugin):
   `node "<skill folder>/scripts/metricas.mjs" gravar --frentes=N --sessoes=X --reaproveitadas=Y
   --subagentes=W --prs=P --pico=M --bastao=HANDOFF:START:STEPS` (one `--bastao` per handoff, in k;
-  a host cut counts when both numbers are known).
+  a host cut counts too: handoff = context at the cut, or the batch's `compactarEm`; `baton.md`).
   Estimated savings = `(Y + W) × 85` (new-session floor avoided) + `Σ (handoff − successor's
   start) × successor's steps` (context no longer re-read at every step). It is an **estimate**,
   not a measurement. Successor still working: the steps from its last summary. A zero counter

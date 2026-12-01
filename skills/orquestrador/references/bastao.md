@@ -19,7 +19,9 @@ sozinho no fim de um turno: este protocolo **não** vale.
   mesmo worktree, a partir do relatório e do git.
 - Principal: sem card "(cont.)" para essa frente. Aviso de fim de turno vindo de um id novo da
   frente → atualiza "dono atual" no estado (a sucessora herda o pai, então segue filha da
-  principal). Com contexto de entrega e de início conhecidos, conta como passagem no `--bastao`.
+  principal). Conta como passagem no `--bastao`: entrega = contexto da antecessora no corte (o RC
+  mostra em "continuou de … (~Nk)"; sem esse número, use o `compactarEm` do lote), início = o
+  `contexto: ~Nk` do primeiro retorno da sucessora, passos = os da sucessora até o fim.
 
 ## Arquivos (na pasta de notas do lote, caminho absoluto definido pela principal)
 

@@ -9,6 +9,18 @@
   `gh pr list -R <r> --json number,headRefName,mergeable,headRefOid --jq '.[]|"#\(.number) \(.headRefName) \(.mergeable) \(.headRefOid[0:12])"'`
   e `gh pr checks <n> -R <r> | grep -v pass` (sobra só o que não passou).
 
+## Revisão antes do merge (antes de pedir o ok ao dono)
+- Com o PR aberto e o CI verde, a principal abre um **revisor independente**, que não escreveu o
+  código: subagente só leitura por padrão (ou `/code-review` quando o host tiver); sessão nova só
+  para PR grande. Ele recebe o número do PR, o brief da frente e o relatório da filha, e devolve:
+  achados **graves** (bug, segurança, perda de dado, contrato quebrado), **menores**, e veredito
+  `ok` | `ajustes`. A principal não lê o diff.
+- Grave → volta à filha (dono atual) para corrigir antes de perguntar ao dono; depois do push, nova
+  revisão. Menores e veredito vão numa linha no `description` da opção de merge do card (ex.:
+  `Revisão: ok · 2 menores (nome de variável, log verboso)`).
+- Registrar no estado (coluna "Revisão" da tabela de frentes, por PR: `ok` | `ajustes` |
+  `grave → filha`). O revisor conta como subagente nas métricas (`--subagentes`).
+
 ## Merge (com um ok do dono por lote)
 - **O ok vale para uma lista fechada:** ao receber o ok, a principal grava no estado cada PR com o
   SHA do head naquele momento. Só mescla esse SHA (`--match-head-commit`). Se a filha fizer push

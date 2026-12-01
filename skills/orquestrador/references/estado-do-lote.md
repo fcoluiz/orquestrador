@@ -11,8 +11,8 @@ Pasta de notas: a principal fixa **um caminho absoluto** no início do lote, for
 Principal: <id> · Skill: <caminho absoluto do SKILL.md> · Produção: back <hash> / front <hash>
 
 ## Frentes
-| Frente | Itens do dono | Dono atual (id, nome) | Modelo · esforço | Bastão | Branch | Commits | PR back/front | Depende de | Migrations (DROP?) | Contexto ao entregar | Estado |
-|---|---|---|---|---|---|---|---|---|---|---|---|
+| Frente | Itens do dono | Dono atual (id, nome) | Modelo · esforço | Bastão | Branch | Commits | PR back/front | Depende de | Migrations (DROP?) | Revisão | Contexto ao entregar | Estado |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
 
 "Contexto ao entregar": o `contexto: ~Nk` da última linha do resumo de cada sessão da frente
 (ex.: `240k → 160k` com uma "(cont.)"). Serve para medir o lote depois sem abrir transcrições.
@@ -27,8 +27,9 @@ Principal: <id> · Skill: <caminho absoluto do SKILL.md> · Produção: back <ha
 - economia estimada (saída do `metricas.mjs gravar`): ~0k
 
 "Subagente no lugar de sessão" só conta quando a tarefa teria virado sessão pela regra de tamanho
-de frente (não conta o secretário nem conferências curtas). Esta seção alimenta a linha de métricas
-do quadro e a Retrospectiva.
+de frente (não conta o secretário nem conferências curtas); o revisor antes do merge sempre conta.
+Corte do host também entra em "bastões" (`bastao.md`, "Host que corta a sessão"). Esta seção alimenta a linha
+de métricas do quadro e a Retrospectiva.
 
 ## Ordem de merge
 back: #A → #B (depois de #A) → …   front: …   segurados: #X (motivo)
