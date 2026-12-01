@@ -1,5 +1,23 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- Codex threads (Remote Claude): `metricas.mjs` takes the session id from `--sessao=<id>` (or
+  `--session=`), then `CLAUDE_CODE_SESSION_ID`, then `CODEX_THREAD_ID`, so a Codex main session can
+  register, queue decisions and declare fronts. The registry file is the same
+  (`sessoes/<id>.json`, `at`), so context-tools and Remote Claude see a Codex main session too.
+- `hooks/codex-hooks.json` (pt and en), loaded by Remote Claude in Codex threads, runs the new verb
+  `metricas.mjs codex --evento=prompt|pre-tool`. Codex has no band and no way for a hook to compact,
+  so this is the part of the band that carries over:
+  - on the owner's prompt, for the registered main session only: the decision reminder (`D3: …`),
+    the other-batch warning, a notice at `compactarEm` asking the owner for `/compact`, and the
+    batch paths again after a compaction (read from the Codex rollout);
+  - the forgotten-registration reminder when `$orquestrador:orquestrador` was called;
+  - the `gh pr merge --auto` refusal.
+  Hook state lives in `<config>/orquestrador/codex/<id>.json`, which `fim` removes.
+  Tests: `tests/codex.test.mjs`.
+
 ## [1.12.0] — 2026-11-30
 
 ### Fixed

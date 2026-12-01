@@ -174,8 +174,8 @@ that cuts the session").
   Estimated savings = `(Y + W) × 85` (new-session floor avoided) + `Σ (handoff − successor's
   start) × successor's steps` (context no longer re-read at every step). It is an **estimate**,
   not a measurement. Successor still working: the steps from its last summary. A zero counter
-  shows as `0`; never invent a number the state doesn't have. Without the script (Codex, or an
-  error), write the line by hand with the same math. At the end of the batch: `metricas.mjs fim`
+  shows as `0`; never invent a number the state doesn't have. Without the script (an error),
+  write the line by hand with the same math. At the end of the batch: `metricas.mjs fim`
   (the band goes away).
 - The same script keeps the batch as JSON (`orquestrador/lote@1`, the plugin's `docs/lote-v1.md`)
   for readers outside the conversation (a host such as Remote Claude). On every front change in the
@@ -208,8 +208,10 @@ peak 450k), and the bulk came from `git`/`gh` output and repeated archiving, not
 - **~200k: compact the main session**, never replace it (compaction keeps the same session, so the
   children's notices keep arriving). First, bring the batch state up to date. With the plugin, the
   band compacts it by itself at the end of the turn in which the main session crosses the limit,
-  with instructions that keep the state and skill paths. Without the plugin (Codex, manual copy),
-  ask the owner to type `/compact` followed by the text of `metricas.mjs instrucoes`.
+  with instructions that keep the state and skill paths. Codex has no band: with the plugin hooks
+  (Remote Claude), the main session is told at the limit and asks the owner for `/compact` (no
+  text), and the paths come back on the next prompt. Without the plugin (manual copy), ask the
+  owner to type `/compact` followed by the text of `metricas.mjs instrucoes`.
 - Notices from **other plugins** suggesting a new session because of context (e.g. the
   context-tools handoff) do not apply to the main session either: it ignores them and compacts.
 - Only **children** never compact: at ~200k they hand off the baton (`baton.md`).
