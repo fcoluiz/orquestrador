@@ -37,6 +37,8 @@ talk to you directly.
 - **Safe merges.** The main session merges only with green CI and no conflict, in dependency order.
   A conflict goes back to the owning child as a `git merge` from production, never a rebase or
   force-push.
+- **Review before merge.** Before asking for your ok, each PR goes through a reviewer that did not
+  write the code; a serious finding goes back to the child, and the verdict shows in the merge card.
 - **"Done" is verified.** Every child's delivery is checked in git/GitHub before it reaches you.
 - **A board every round.** Every reply from the main session ends with one line per front (state
   and who waits on what), so no front drops out of sight by going quiet.

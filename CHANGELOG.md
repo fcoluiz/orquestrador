@@ -1,5 +1,26 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- Review before merge (`merge-ci.md` / SKILL.md cycle, step "Merge"): with the PR open and CI
+  green, the main session opens an independent reviewer that did not write the code (read-only
+  subagent by default, `/code-review` when the host has it, a new session only for a large PR). It
+  gets the PR number, the front's brief and the report, and returns serious findings (bug,
+  security, data loss, broken contract), minor ones and a verdict `ok` | `changes`; the main
+  session does not read the diff. Serious → back to the child before asking the owner; minor
+  findings and the verdict go in one line in the `description` of the card's merge option. At most
+  2 reviews per PR (then the findings go to the owner); a head that changes after the review needs
+  a new one; the reviewer's `ok` never replaces the owner's merge ok. The state gets a "Review"
+  column (`#12@dd726e2 ok`); the reviewer stays out of the metrics.
+
+### Fixed
+- Baton savings when the host cuts the session (`bastao.md` / `baton.md`, "Host that cuts the
+  session"): batches showed savings 0 because the handoff context was missing. The cut now always
+  counts in `--bastao`: handoff = the predecessor's context at the cut (Remote Claude's "continued
+  from … (~Nk)", else the batch's `compactarEm`), start = the successor's first `context: ~Nk`,
+  steps = the successor's until the end.
+
 ## [1.14.0] — 2026-12-01
 
 ### Added

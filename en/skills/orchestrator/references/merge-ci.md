@@ -9,6 +9,25 @@
   `gh pr list -R <r> --json number,headRefName,mergeable,headRefOid --jq '.[]|"#\(.number) \(.headRefName) \(.mergeable) \(.headRefOid[0:12])"'`
   and `gh pr checks <n> -R <r> | grep -v pass` (only what didn't pass remains).
 
+## Review before merge (before asking the owner for the ok)
+- With the PR open and CI green, the main session opens an **independent reviewer** that did not
+  write the code: a read-only subagent by default (or `/code-review` when the host has it); a new
+  session only for a large PR. It gets the PR number, the head SHA, the front's brief and the
+  child's report, and returns: **serious** findings (bug, security, data loss, broken contract),
+  **minor** ones, and a verdict `ok` | `changes`. The main session does not read the diff.
+- Serious → back to the child (current owner) to fix before asking the owner; after the push, a new
+  review. Minor findings and the verdict go in one line in the `description` of the card's merge
+  option (e.g.: `Review: ok · 2 minor (variable name, verbose log)`).
+- **At most 2 reviews per PR.** After the second, the main session takes the remaining findings to
+  the owner (in the merge question) instead of another round.
+- **The review holds for the reviewed SHA.** Head changed after it (conflict, new push) → a new
+  review before the merge, counting toward the cap.
+- The reviewer's `ok` verdict **never** replaces the owner's merge ok.
+- Record it only in the "Review" column of the fronts table, one cell per PR with short SHA, verdict
+  and round when there was more than one: `#12@dd726e2 ok`, `#12@<sha> changes (2/2)`; several PRs
+  separated by commas. The reviewer does **not** go into the metrics (it is extra work, it does not
+  replace a session).
+
 ## Merge (with one owner ok per batch)
 - **The ok covers a closed list:** on receiving the ok, the main session records in the state each
   PR with its head SHA at that moment. It only merges that SHA (`--match-head-commit`). If the

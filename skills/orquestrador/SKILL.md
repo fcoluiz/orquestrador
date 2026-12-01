@@ -84,8 +84,11 @@ resolve o **caminho absoluto** dessa pasta, grava no estado do lote e o passa em
 2. **Trabalho** — filha entrega commit local + relatório em arquivo + resumo ≤8 linhas. Principal
    confere commits e registra no estado.
 3. **PR** — com ok do dono para PRs, a principal manda a filha (dono atual) fazer push e abrir PR.
-4. **Merge** — com um ok do dono por lote, grava a lista PR+SHA e mescla na ordem, só CI verde e
-   sem conflito (`merge-ci.md`). Conflito → filha faz `git merge` da produção (nunca rebase).
+4. **Merge** — antes de pedir o ok, cada PR com CI verde passa por um revisor independente
+   (subagente só leitura ou `/code-review`); grave volta à filha, menores e veredito vão no card de
+   merge (`merge-ci.md`, "Revisão antes do merge"). Com um ok do dono
+   por lote, grava a lista PR+SHA e mescla na ordem, só CI verde e sem conflito (`merge-ci.md`).
+   Conflito → filha faz `git merge` da produção (nunca rebase).
 5. **Deploy/migration** — só com pedido explícito do dono, pelo runbook do projeto.
 6. **Arquivar** — antes, ver se há na Fila tarefa do mesmo assunto para esta filha (abaixo).
 
@@ -179,7 +182,7 @@ só atualiza o dono atual quando o aviso vier de um id novo (`bastao.md`, "Host 
   prompt (quando a skill vem pelo plugin):
   `node "<pasta da skill>/scripts/metricas.mjs" gravar --frentes=N --sessoes=X --reaproveitadas=Y
   --subagentes=W --prs=P --pico=M --bastao=ENTREGA:INICIO:PASSOS` (um `--bastao` por passagem, em k;
-  o corte do host conta quando houver os dois números).
+  o corte do host também conta: entrega = contexto no corte, ou o `compactarEm` do lote; `bastao.md`).
   Economia estimada = `(Y + W) × 85` (piso de sessão nova evitado) + `Σ (entrega − início da
   sucessora) × passos da sucessora` (contexto que deixou de ser relido a cada passo). É
   **estimativa**, não medição. Sucessora ainda trabalhando: passos do último resumo dela. Contador
