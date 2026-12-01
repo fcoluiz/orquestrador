@@ -167,8 +167,8 @@ só atualiza o dono atual quando o aviso vier de um id novo (`bastao.md`, "Host 
   Economia estimada = `(Y + W) × 85` (piso de sessão nova evitado) + `Σ (entrega − início da
   sucessora) × passos da sucessora` (contexto que deixou de ser relido a cada passo). É
   **estimativa**, não medição. Sucessora ainda trabalhando: passos do último resumo dela. Contador
-  zerado aparece como `0`; nunca inventar número que o estado não tem. Sem o script (Codex, ou
-  erro), escreva a linha à mão com a mesma conta. No fim do lote: `metricas.mjs fim` (a faixa some).
+  zerado aparece como `0`; nunca inventar número que o estado não tem. Sem o script (erro),
+  escreva a linha à mão com a mesma conta. No fim do lote: `metricas.mjs fim` (a faixa some).
 - O mesmo script mantém o lote em JSON (`orquestrador/lote@1`, `docs/lote-v1.md` do plugin) para
   quem lê de fora (um host como o Remote Claude). A cada mudança de frente na tabela do estado:
   `metricas.mjs frente --nome=<frente> --estado=ativa|fila|parada|concluida [--dono=<id>]
@@ -200,8 +200,10 @@ saídas de `git`/`gh` e arquivamentos repetidos, não de decisões.
 - **~200k: compactar a principal**, nunca trocá-la (a compactação mantém a mesma sessão, então os
   avisos das filhas continuam chegando). Antes, deixar o estado do lote atualizado. Com o plugin, a
   faixa compacta sozinha ao fim do turno em que a principal passa do limite, com instruções que
-  mantêm os caminhos do estado e da skill. Sem o plugin (Codex, cópia manual), pedir ao dono que
-  digite `/compact` seguido do texto de `metricas.mjs instrucoes`.
+  mantêm os caminhos do estado e da skill. No Codex não há faixa: com os hooks do plugin (Remote
+  Claude), a principal é avisada no limite e pede ao dono `/compact` (sem texto), e os caminhos
+  voltam no prompt seguinte. Sem o plugin (cópia manual), pedir ao dono que digite `/compact`
+  seguido do texto de `metricas.mjs instrucoes`.
 - Avisos de **outros plugins** que sugiram sessão nova por contexto (ex.: o handoff do
   context-tools) também não valem para a principal: ela ignora e compacta.
 - Só as **filhas** nunca compactam: em ~200k elas passam o bastão (`bastao.md`).
