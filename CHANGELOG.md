@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.15.0] — 2026-12-01
 
 ### Added
 - Review before merge (`merge-ci.md` / SKILL.md cycle, step "Merge"): with the PR open and CI
