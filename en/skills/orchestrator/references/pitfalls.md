@@ -6,11 +6,18 @@
   a rerun.
 - **"failed to run" ≠ "failed".** Suites that don't load silently vanish from the scoreboard. Ask
   children to compare against plain production before saying "not a regression".
+- **CI that doesn't start on a PR**: first check whether the PR is in conflict with the production
+  branch; with no merge ref the `pull_request` event doesn't run, and it looks like a service
+  outage. If it really is a provider incident, reopening the PR or pushing an empty commit doesn't
+  help: wait for the incident to end.
 - **Edits on CRLF files can fail silently** (the replace doesn't find the snippet). Check the diff.
 - **Stacked branch:** once the base lands, the diff shrinks on its own; never rebase. Check
   `ahead_by` before the merge.
 - **Chained merges leave the next ones in conflict** (additive route/config files). Send it back to
   the owning child with "plain merge from production, keep both sides".
+- **Analysis on a stale checkout**: before analyzing or opening fronts, check whether the local
+  checkout is behind production (`git fetch origin && git status -sb`). An analysis done on an old
+  tree cites files that already exist as missing.
 - **The owner's hypothesis may not hold** (e.g.: "it's hard-coded text" and it was the LLM of two
   bots). The brief asks for a diagnosis with evidence before fixing.
 - **Owner rules that change volume** (limits, reminders): the child simulates with real data
@@ -37,7 +44,23 @@
 - **A prompt tweak to remove a false positive** can knock out a true one. Before accepting it,
   rerun the positive cases already labeled.
 - **Pending migrations**: compare the directory the runner actually reads with the table of
-  applied migrations; don't assume the path.
+  applied migrations; don't assume the path. Before deploying, also check whether production
+  brought migrations from other work that aren't applied yet: the deploy stops halfway and needs a
+  new authorization.
+- **A test that checks a migration with a regex over its text doesn't prove it runs.** Validate
+  the whole migration on a throwaway database of the same engine before the merge, and ask for it
+  in the brief.
+- **A "no auth" route test that authenticates**: a helper with a default cookie turns `undefined`
+  into the owner's cookie. To test without login, pass `null` explicitly.
+- **A tool that lets a restricted user write files** (knowledge, notes) must refuse the agent's
+  configuration folders (skills, commands, rules); otherwise it becomes code execution in the
+  owner's session. Check it in the review.
+- **A git bundle created from a remote ref** stores that ref under the same full name (e.g.:
+  `refs/remotes/origin/main`). On the server, fetch exactly the name `git bundle list-heads <file>`
+  lists.
+- **Waiting for a remote process with `pgrep -f` inside `ssh`**: the pattern matches the ssh
+  command line itself and the loop never ends. Wait for an end marker in a log file or for a saved
+  PID.
 - **Host worktree starts from local `main`**: `start_session` with `use_worktree` cuts the branch
   from local `main` (seen 65 commits behind `origin/main`) and rejects `source_branch=origin/main`.
   The brief tells the child to run `git fetch origin && git merge --ff-only origin/main` before its
@@ -48,6 +71,16 @@
   repointed the main checkout's packages to the worktree. Run the binaries directly per package
   (`./node_modules/.bin/tsc -p …`, `./node_modules/.bin/vitest run <file>`), check that the contract
   package points to the worktree, and leave the full suite to CI.
+- **Removing a worktree with a linked folder** (`node_modules` through a junction/symlink): on
+  Windows, `git worktree remove` follows directory junctions and deletes the target's contents,
+  outside the worktree (the main checkout's dependencies). Before removing, delete only the links
+  and the regenerable folders with something that doesn't follow links (on Windows,
+  `cmd /c rmdir <link>` without `/s`) and check the parent folder's real path.
+- **Automatic folder removal** (worktree cleanup, housekeeping): `git status` without `--ignored`
+  doesn't see ignored local files (local env, local config), which the removal deletes for good.
+  List them with `git status --ignored --porcelain` and only release the regenerable ones. Before
+  releasing the removal, test it in a throwaway directory with a sentinel file outside the target:
+  two code reviews approved a path that followed junctions; only the real test caught it.
 - **Long task (deploy, build, migration) as a session background task**: a host restart (e.g.: a
   Remote Claude agent update) kills the process and the end notice. Run it outside the session
   (`nohup … > <log> 2>&1 &` or a service, logging to a file) and have the session only follow the
