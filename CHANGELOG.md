@@ -3,6 +3,11 @@
 ## [Unreleased]
 
 ### Added
+- `armadilhas.md` / `pitfalls.md` (lessons approved by the curator): a worker in a separate process
+  doesn't reload with the API deploy (list the processes that load the changed code and put their
+  restart in the deploy plan); a child pushes non-interactively (`GIT_TERMINAL_PROMPT=0`) so a
+  missing credential fails at once instead of hanging; a deploy target taken from a log needs the
+  log's commit order confirmed and every expected PR checked as an ancestor of the target.
 - `armadilhas.md` / `pitfalls.md` (lessons approved by the curator): CI that doesn't start on a PR
   (check for a conflict with production first; in a provider incident, reopening or an empty commit
   doesn't help); analysis on a checkout behind production; a migration checked by regex isn't proven
@@ -18,6 +23,9 @@
 ### Changed
 - `armadilhas.md` / `pitfalls.md`: "Pending migrations" also says to check, before deploying, for
   migrations from other work that production brought and that aren't applied yet.
+- `armadilhas.md` / `pitfalls.md`: "rebuild wipes the container's previous log" also says to save
+  the logs before recreating containers when an open diagnosis depends on them; "deploy with stale
+  instructions" says to stop and build the target on the new production if it changed.
 
 ## [1.15.0] — 2026-12-01
 
