@@ -1,5 +1,24 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- `armadilhas.md` / `pitfalls.md` (lessons approved by the curator): CI that doesn't start on a PR
+  (check for a conflict with production first; in a provider incident, reopening or an empty commit
+  doesn't help); analysis on a checkout behind production; a migration checked by regex isn't proven
+  (run it on a throwaway database of the same engine); a "no auth" route test whose helper turns
+  `undefined` into the owner's cookie; a tool letting a restricted user write files must refuse the
+  agent's config folders; a git bundle keeps the remote ref's full name; `pgrep -f` inside `ssh`
+  matches itself; removing a worktree with a linked `node_modules` (on Windows `git worktree remove`
+  follows junctions); automatic folder removal (ignored files, sentinel test in a throwaway dir).
+- `limites-do-app.md` / `app-limits.md`: a host worktree from an outdated local branch can fail
+  halfway and get stuck (prefer `use_worktree: false` and a worktree from the remote); a host agent
+  restart cancels the open question card as an interruption, not a refusal (ask again).
+
+### Changed
+- `armadilhas.md` / `pitfalls.md`: "Pending migrations" also says to check, before deploying, for
+  migrations from other work that production brought and that aren't applied yet.
+
 ## [1.15.0] — 2026-12-01
 
 ### Added
