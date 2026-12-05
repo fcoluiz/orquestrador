@@ -1,8 +1,17 @@
 # Changelog
 
-## [Unreleased]
+## [1.16.0] — 2026-12-05
 
 ### Added
+- `metricas.mjs` appends the economy to the `savings@1` ledger read by Remote Claude
+  (`<config>/orquestrador/savings/<session>.jsonl`): one line per rise of `piso` or `bastao`, with
+  the delta in tokens (k × 1000), `basis: "estimate"`. What's already written is the file's own sum,
+  so rewriting the same numbers (or a drop and a rise back) never counts twice. `lote@1` is
+  unchanged; format in `docs/lote-v1.md` (#18).
+- Child brief and main-session rules: in Remote Claude (Claude session or Codex thread), test
+  stacks go up only with `use_service` and down with `release_service`, never `docker compose up`
+  directly, and `machine_resources` is checked before heavy work. Without these tools, the usual
+  text applies (#19).
 - `armadilhas.md` / `pitfalls.md` (lessons approved by the curator): CI that doesn't start on a PR
   (check for a conflict with production first; in a provider incident, reopening or an empty commit
   doesn't help); analysis on a checkout behind production; a migration checked by regex isn't proven
