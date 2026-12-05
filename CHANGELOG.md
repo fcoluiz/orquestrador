@@ -14,10 +14,26 @@
 - `limites-do-app.md` / `app-limits.md`: a host worktree from an outdated local branch can fail
   halfway and get stuck (prefer `use_worktree: false` and a worktree from the remote); a host agent
   restart cancels the open question card as an interruption, not a refusal (ask again).
+- `armadilhas.md` / `pitfalls.md` (second round of curator-approved lessons): recheck `mergeable`
+  right before review and merge; check the repository's allowed merge methods; check that `gh` is
+  installed and authenticated before planning PRs; never skip the pre-merge review on a small PR;
+  repeat the short review after every fix on concurrency code; weigh minor findings against the
+  owner's words; read-only operations with side effects; per-turn doc-map hooks that change the SHA
+  after review; check a secret the owner says is configured (without showing it); run an optional
+  feature on a real machine before making it the default; confirm in the log that an owner's click
+  happened; `metricas.mjs gravar` replaces the whole `--bastao` list; `git fetch` by short SHA fails.
+- `limites-do-app.md` / `app-limits.md`: a blocking notice in the child's turn reply may not arrive
+  (ask it to repeat); side sessions inherit the main session's permission mode; during an agent
+  update drain, opening a session answers unavailable and messages are held until the restart.
 
 ### Changed
 - `armadilhas.md` / `pitfalls.md`: "Pending migrations" also says to check, before deploying, for
-  migrations from other work that production brought and that aren't applied yet.
+  migrations from other work that production brought and that aren't applied yet. "CI that doesn't
+  start on a PR" adds closing and reopening the PR when there's no conflict or incident, and the
+  commit's check-runs API to see runs the run list omits.
+- `limites-do-app.md` / `app-limits.md`: the main session's name changes on every host restart, so
+  the child reports through the last reply of the turn from the start (the name is only an extra
+  channel); a successor opened by a host context cut may not get the original brief (resend it).
 
 ## [1.15.0] — 2026-12-01
 

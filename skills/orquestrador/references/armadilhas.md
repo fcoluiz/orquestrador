@@ -8,12 +8,22 @@
 - **CI que não começa num PR**: conferir primeiro se o PR ficou em conflito com a branch de
   produção; sem ref de merge o evento `pull_request` não roda, e isso parece queda do serviço. Se
   for mesmo incidente do provedor, reabrir o PR ou empurrar commit vazio não ajuda: esperar o
-  incidente acabar.
+  incidente acabar. Sem conflito e sem incidente, o GitHub às vezes só não dispara no push: fechar
+  e reabrir o PR costuma disparar. Para ver o que rodou, consultar os check-runs do commit
+  (`gh api repos/<r>/commits/<sha>/check-runs`), que mostram runs que a lista de runs omite.
 - **Edição em arquivo CRLF pode falhar em silêncio** (replace não acha o trecho). Conferir o diff.
 - **Branch empilhada:** depois que a base entra, o diff encolhe sozinho; nunca rebase. Conferir
   `ahead_by` antes do merge.
 - **Merge em cadeia deixa os seguintes em conflito** (arquivos de rotas/config aditivos). Devolver
   à filha dona com "merge comum da produção, preserve os dois lados".
+- **PR mesclável na abertura entra em conflito minutos depois** quando outro lote mescla no mesmo
+  repositório. Conferir `mergeable` de novo logo antes da revisão e logo antes do merge.
+- **Método de merge recusado**: alguns repositórios não aceitam merge commit, só squash ou rebase.
+  Antes do primeiro merge num repositório, conferir os métodos permitidos
+  (`gh repo view <r> --json mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed`).
+- **Sem a CLI do provedor de git** (`gh`) instalada e autenticada, as filhas fazem push mas não
+  abrem PR, e o lote fica parado esperando o dono. Conferir (`gh auth status`) antes de planejar
+  PRs.
 - **Análise sobre checkout atrasado**: antes de analisar ou abrir frentes, conferir se o checkout
   local está atrás da produção (`git fetch origin && git status -sb`). Análise feita sobre árvore
   velha cita como inexistentes arquivos que já existem.
@@ -80,3 +90,32 @@
   host (ex.: atualização do agent do Remote Claude) mata o processo e o aviso de fim. Rodar fora da
   sessão (`nohup … > <log> 2>&1 &` ou serviço, com log em arquivo) e a sessão só acompanha o log
   (`tail`/`grep` do fim).
+- **Pular a revisão antes do merge "porque o PR é pequeno"**: o revisor independente achou defeito
+  grave real em cerca de metade dos PRs, inclusive um segredo de desenvolvimento fora do
+  `.gitignore`. Revisar todos.
+- **Código de concorrência** (failover, lease, época): cada rodada de correção trouxe falha grave
+  nova, vista só pelo revisor independente depois do CI verde. Repetir a revisão curta depois de
+  cada correção, não só na primeira versão.
+- **Achado "menor" do revisor que viola palavra do dono**: classificar os achados menores contra os
+  requisitos explícitos do dono; um detalhe técnico menor que contraria um deles é corrigido antes
+  do merge.
+- **Operação rotulada como prévia ou somente leitura com efeito colateral** (roda o comando real,
+  limpa temporários). O revisor confere explicitamente que cada operação de leitura não grava nada
+  em modo somente leitura.
+- **Hook que pede revisar mapas de documentação a cada turno** gera commits só de docs e muda o SHA
+  depois da revisão. O brief manda a filha revisar os mapas uma vez, no fim da tarefa, junto com o
+  commit de código.
+- **Segredo "já configurado" no servidor que não está lá**: uma chave dada como criada não estava
+  no arquivo de ambiente e o recurso ficou desligado em produção. Quando o dono diz que configurou,
+  conferir logo a presença da variável, sem mostrar o valor (ex.: `grep -c '^NOME=' <env>`).
+- **Ligar por padrão um recurso que era opcional** sem rodá-lo numa máquina real: caminhos que só
+  existiam com dublês nos testes (processo intermediário, IPC) esconderam três bugs que nenhuma
+  suíte pegou. Rodar de verdade antes de mudar o padrão.
+- **Teste real que depende de um clique do dono** (reiniciar, atualizar): conferir no log que o
+  evento aconteceu antes de concluir. Um turno que passa sem corte não prova nada se o reinício
+  nunca chegou.
+- **Regravar as métricas sem os bastões anteriores**: cada `metricas.mjs gravar` substitui a lista
+  inteira de `--bastao`, e a economia estimada cai sem aviso. Repassar todas as passagens já
+  registradas no estado a cada gravação.
+- **`git fetch origin <sha curto>`** falha com "couldn't find remote ref". Para preparar uma árvore
+  limpa num commit, buscar o ref completo ou o SHA de 40 caracteres.

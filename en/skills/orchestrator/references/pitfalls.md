@@ -9,12 +9,23 @@
 - **CI that doesn't start on a PR**: first check whether the PR is in conflict with the production
   branch; with no merge ref the `pull_request` event doesn't run, and it looks like a service
   outage. If it really is a provider incident, reopening the PR or pushing an empty commit doesn't
-  help: wait for the incident to end.
+  help: wait for the incident to end. With no conflict and no incident, GitHub sometimes just
+  doesn't trigger on the push: closing and reopening the PR usually triggers it. To see what ran,
+  query the commit's check-runs (`gh api repos/<r>/commits/<sha>/check-runs`), which show runs the
+  run list omits.
 - **Edits on CRLF files can fail silently** (the replace doesn't find the snippet). Check the diff.
 - **Stacked branch:** once the base lands, the diff shrinks on its own; never rebase. Check
   `ahead_by` before the merge.
 - **Chained merges leave the next ones in conflict** (additive route/config files). Send it back to
   the owning child with "plain merge from production, keep both sides".
+- **A PR mergeable when opened goes into conflict minutes later** when another batch merges into
+  the same repository. Check `mergeable` again right before the review and right before the merge.
+- **Merge method refused**: some repositories don't accept merge commits, only squash or rebase.
+  Before the first merge in a repository, check the allowed methods
+  (`gh repo view <r> --json mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed`).
+- **Without the git provider's CLI** (`gh`) installed and authenticated, children push but don't
+  open the PR, and the batch stalls waiting for the owner. Check it (`gh auth status`) before
+  planning PRs.
 - **Analysis on a stale checkout**: before analyzing or opening fronts, check whether the local
   checkout is behind production (`git fetch origin && git status -sb`). An analysis done on an old
   tree cites files that already exist as missing.
@@ -83,3 +94,33 @@
   Remote Claude agent update) kills the process and the end notice. Run it outside the session
   (`nohup … > <log> 2>&1 &` or a service, logging to a file) and have the session only follow the
   log (`tail`/`grep` of the end).
+- **Skipping the pre-merge review "because the PR is small"**: the independent reviewer found a
+  real serious defect in about half the PRs, including a development secret outside `.gitignore`.
+  Review them all.
+- **Concurrency code** (failover, lease, epoch): each round of fixes brought a new serious failure,
+  seen only by the independent reviewer after CI was green. Repeat the short review after every
+  fix, not only on the first version.
+- **A "minor" reviewer finding that breaks the owner's words**: classify minor findings against
+  the owner's explicit requirements; a minor technical detail that contradicts one of them is fixed
+  before the merge.
+- **An operation labeled as preview or read-only with a side effect** (runs the real command,
+  cleans temp files). The reviewer explicitly checks that each read operation writes nothing in
+  read-only mode.
+- **A hook asking to review documentation maps every turn** creates docs-only commits and changes
+  the SHA after the review. The brief tells the child to review the maps once, at the end of the
+  task, together with the code commit.
+- **A secret "already configured" on the server that isn't there**: a key reported as created was
+  not in the environment file and the feature stayed off in production. When the owner says it's
+  configured, check right away that the variable is present, without showing the value (e.g.:
+  `grep -c '^NAME=' <env>`).
+- **Turning on by default a feature that was optional** without running it on a real machine:
+  paths that only existed with test doubles (intermediate process, IPC) hid three bugs no suite
+  caught. Run it for real before changing the default.
+- **A real test that depends on an owner's click** (restart, update): check in the log that the
+  event happened before concluding. A turn that goes by without a cut proves nothing if the
+  restart never came.
+- **Rewriting the metrics without the earlier batons**: each `metricas.mjs gravar` replaces the
+  whole `--bastao` list, and the estimated savings drop without warning. Pass all handoffs already
+  recorded in the state on every write.
+- **`git fetch origin <short sha>`** fails with "couldn't find remote ref". To prepare a clean tree
+  at a commit, fetch the full ref or the 40-character SHA.
