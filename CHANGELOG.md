@@ -26,7 +26,26 @@
   (ask it to repeat); side sessions inherit the main session's permission mode; during an agent
   update drain, opening a session answers unavailable and messages are held until the restart.
 
+- `armadilhas.md` / `pitfalls.md` (third round of curator-approved lessons): add the current
+  context to the new task's size before reusing an idle child; a small diagnosed fix goes to a
+  subagent in a worktree, not a new session; draft PRs and remote CI on a low-memory machine; follow
+  production CI after each merge; auto-updating a CLI on Windows with processes open; multi-item
+  operations write only after the last check; say which object a brief's prohibition applies to;
+  orphan coverage process after a cut; fake clock instead of millisecond tolerance; broad doc
+  updates at the end of a batch (own session, check for parallel edits); gitignored context maps
+  are updated in the main checkout.
+- `limites-do-app.md` / `app-limits.md`: archiving doesn't accept the 8-character short id and can
+  fail by id and title after an agent restart (leave it to the sidebar).
+
 ### Changed
+- `armadilhas.md` / `pitfalls.md`: extended existing entries — check the CI provider's status page
+  before a rerun; the batch merge stops halfway on a refused method; children cut from a stale
+  local base; skip a deploy when the server already runs a commit containing the merge; bundle
+  fetch into `FETCH_HEAD` + `--ff-only` when the tracking ref is off-history; review even one-line
+  PRs; a second review when a serious fix changes the response flow.
+- `limites-do-app.md` / `app-limits.md`: the child-to-main reporting row notes repeated sightings
+  after restarts (the end-of-turn notice is enough; send the new name by `send_to_session` if
+  needed); a host-cut successor may not reach the main session (check the front by git).
 - `armadilhas.md` / `pitfalls.md`: "Pending migrations" also says to check, before deploying, for
   migrations from other work that production brought and that aren't applied yet. "CI that doesn't
   start on a PR" adds closing and reopening the PR when there's no conflict or incident, and the
