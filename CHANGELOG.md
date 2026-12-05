@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.16.0] — 2026-12-05
 
 ### Added
 - `metricas.mjs` appends the economy to the `savings@1` ledger read by Remote Claude
