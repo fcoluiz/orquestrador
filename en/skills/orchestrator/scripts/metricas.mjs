@@ -267,22 +267,29 @@ function salvar(f, m) {
   fs.writeFileSync(f, JSON.stringify(m, null, 2));
   gravarLote(f, m);
   try {
-    gravarEconomia(path.basename(f, '.json'), m.economia);
+    gravarEconomia(path.basename(f, '.json'), m.economia, m.lote ?? 'legado');
   } catch (err) {
     console.error(`savings@1 não gravado: ${err.message}`);
   }
 }
 
 // savings@1 (docs/CONTRACT.md do Remote Claude, "Economia dos plugins"): uma linha por evento, só
-// acréscimo, com o delta em tokens (o lote@1 está em k). O já gravado é a soma do próprio arquivo,
-// então regravar com os mesmos números, ou baixar e voltar a subir, não conta duas vezes.
+// acréscimo, com o delta em tokens (o lote@1 está em k). O já gravado é a soma das linhas do mesmo
+// lote no próprio arquivo, então regravar com os mesmos números, ou baixar e voltar a subir, não
+// conta duas vezes; um lote novo na mesma sessão (depois do `fim`) começa do zero.
 export const SAVINGS_SCHEMA = 'savings@1';
 
 function arquivoDeEconomia(id) {
   return path.join(path.dirname(dir()), 'savings', `${id}.jsonl`);
 }
 
-function gravarEconomia(id, eco = {}) {
+// O mesmo filtro do leitor do RC: linha que ele ignora não conta como gravada.
+function linhaDeEconomia(x, id, lote) {
+  return x.schema === SAVINGS_SCHEMA && x.session === id && x.source === 'orquestrador' && (x.lote ?? 'legado') === lote &&
+    Number.isInteger(x.tokens) && x.tokens >= 0 && x.tokens <= 10_000_000;
+}
+
+function gravarEconomia(id, eco = {}, lote = 'legado') {
   const f = arquivoDeEconomia(id);
   const gravado = { piso: 0, bastao: 0 };
   let atual = '';
@@ -292,14 +299,14 @@ function gravarEconomia(id, eco = {}) {
   for (const linha of atual.split('\n')) {
     try {
       const x = JSON.parse(linha);
-      if (x.schema === SAVINGS_SCHEMA && Object.hasOwn(gravado, x.kind) && Number.isInteger(x.tokens)) gravado[x.kind] += x.tokens;
+      if (linhaDeEconomia(x, id, lote) && Object.hasOwn(gravado, x.kind)) gravado[x.kind] += x.tokens;
     } catch {}
   }
   const at = new Date().toISOString();
   const linhas = ['piso', 'bastao']
     .map((kind) => ({ kind, tokens: (Number.isInteger(eco[kind]) ? eco[kind] : 0) * 1000 - gravado[kind] }))
     .filter((x) => x.tokens > 0)
-    .map((x) => JSON.stringify({ schema: SAVINGS_SCHEMA, at, session: id, source: 'orquestrador', kind: x.kind, tokens: Math.min(x.tokens, 10_000_000), basis: 'estimate' }));
+    .map((x) => JSON.stringify({ schema: SAVINGS_SCHEMA, at, session: id, source: 'orquestrador', kind: x.kind, tokens: Math.min(x.tokens, 10_000_000), basis: 'estimate', lote }));
   if (!linhas.length) return;
   fs.mkdirSync(path.dirname(f), { recursive: true });
   fs.appendFileSync(f, (atual && !atual.endsWith('\n') ? '\n' : '') + linhas.join('\n') + '\n');
@@ -708,6 +715,8 @@ function main() {
     m.proxDecisao = antes.proxDecisao || 1;
     m.frentesLote = antes.frentesLote || [];
     m.oksMerge = antes.oksMerge || [];
+    // Id do lote para o savings@1 (o `at` é regravado a cada passo); registro sem id é de antes dele.
+    m.lote = antes.lote ?? (Object.keys(antes).length ? 'legado' : String(Date.now()));
     salvar(f, { v: 2, lang, at: Date.now(), ...m });
     console.log(TXT.line(m));
     return;

@@ -172,7 +172,7 @@ test('savings@1: grava só o delta, em tokens, uma vez por subida', () => {
     let l = linhas();
     assert.deepEqual(l.map((x) => [x.kind, x.tokens]), [['piso', 85000], ['bastao', 2400000]]);
     for (const x of l) {
-      assert.deepEqual(Object.keys(x).sort(), ['at', 'basis', 'kind', 'schema', 'session', 'source', 'tokens']);
+      assert.deepEqual(Object.keys(x).sort(), ['at', 'basis', 'kind', 'lote', 'schema', 'session', 'source', 'tokens']);
       assert.equal(x.schema, SAVINGS_SCHEMA);
       assert.equal(x.schema, 'savings@1');
       assert.equal(x.session, 'principal-teste');
@@ -193,6 +193,20 @@ test('savings@1: grava só o delta, em tokens, uma vez por subida', () => {
     l = linhas();
     assert.deepEqual(l.slice(2).map((x) => [x.kind, x.tokens]), [['piso', 85000], ['bastao', 200000]]);
     assert.equal(p.ler().metricas.economia.total, 2 * 85 + 2600, 'lote@1 segue em k e acumulado');
+    assert.equal(new Set(l.map((x) => x.lote)).size, 1, 'mesmo lote em todas as linhas');
+
+    // Linha que o leitor do RC ignora não conta como gravada.
+    fs.appendFileSync(f, JSON.stringify({ ...l[0], session: 'outra', tokens: 9_000_000 }) + '\n');
+    fs.appendFileSync(f, JSON.stringify({ ...l[0], tokens: -5 }) + '\n');
+    assert.equal(p.run('gravar', '--reaproveitadas=3', '--bastao=240:40:13').status, 0);
+    assert.deepEqual(linhas().slice(6).map((x) => [x.kind, x.tokens]), [['piso', 85000]]);
+
+    // fim + lote novo na mesma sessão, com números menores: começa do zero.
+    assert.equal(p.run('fim').status, 0);
+    assert.equal(p.run('gravar', '--reaproveitadas=1').status, 0);
+    const novo = linhas().slice(7);
+    assert.deepEqual(novo.map((x) => [x.kind, x.tokens]), [['piso', 85000]]);
+    assert.notEqual(novo[0].lote, l[0].lote);
   } finally {
     fs.rmSync(p.config, { recursive: true, force: true });
   }
