@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.17.0] — 2026-12-05
+
+### Added
+- Quota-aware batches: in Remote Claude, the main session calls `plan_usage` at the start of the
+  batch and before each front. Highest window of the session's account below 60% → usual model and
+  effort; 60–85% → one effort level lower and Sonnet for writing/analysis fronts; above 85% with no
+  rotation account with headroom → no new front, it goes to the Queue and the owner gets the reset
+  time. Without the tool, nothing changes (SKILL.md step 6, `limites-do-app.md` / `app-limits.md`).
+
 ## [1.16.0] — 2026-12-05
 
 ### Added
