@@ -266,6 +266,43 @@ function salvar(f, m) {
   fs.mkdirSync(dir(), { recursive: true });
   fs.writeFileSync(f, JSON.stringify(m, null, 2));
   gravarLote(f, m);
+  try {
+    gravarEconomia(path.basename(f, '.json'), m.economia);
+  } catch (err) {
+    console.error(`savings@1 não gravado: ${err.message}`);
+  }
+}
+
+// savings@1 (docs/CONTRACT.md do Remote Claude, "Economia dos plugins"): uma linha por evento, só
+// acréscimo, com o delta em tokens (o lote@1 está em k). O já gravado é a soma do próprio arquivo,
+// então regravar com os mesmos números, ou baixar e voltar a subir, não conta duas vezes.
+export const SAVINGS_SCHEMA = 'savings@1';
+
+function arquivoDeEconomia(id) {
+  return path.join(path.dirname(dir()), 'savings', `${id}.jsonl`);
+}
+
+function gravarEconomia(id, eco = {}) {
+  const f = arquivoDeEconomia(id);
+  const gravado = { piso: 0, bastao: 0 };
+  let atual = '';
+  try {
+    atual = fs.readFileSync(f, 'utf8');
+  } catch {}
+  for (const linha of atual.split('\n')) {
+    try {
+      const x = JSON.parse(linha);
+      if (x.schema === SAVINGS_SCHEMA && Object.hasOwn(gravado, x.kind) && Number.isInteger(x.tokens)) gravado[x.kind] += x.tokens;
+    } catch {}
+  }
+  const at = new Date().toISOString();
+  const linhas = ['piso', 'bastao']
+    .map((kind) => ({ kind, tokens: (Number.isInteger(eco[kind]) ? eco[kind] : 0) * 1000 - gravado[kind] }))
+    .filter((x) => x.tokens > 0)
+    .map((x) => JSON.stringify({ schema: SAVINGS_SCHEMA, at, session: id, source: 'orquestrador', kind: x.kind, tokens: Math.min(x.tokens, 10_000_000), basis: 'estimate' }));
+  if (!linhas.length) return;
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  fs.appendFileSync(f, (atual && !atual.endsWith('\n') ? '\n' : '') + linhas.join('\n') + '\n');
 }
 
 // O registro em lote@1. Só grava documento válido: um erro aqui vai para o stderr e nunca impede
