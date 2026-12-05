@@ -7,7 +7,8 @@
   filhas que comparem com a produção pura antes de dizer "não é regressão".
 - **CI que não começa num PR**: conferir primeiro se o PR ficou em conflito com a branch de
   produção; sem ref de merge o evento `pull_request` não roda, e isso parece queda do serviço. Se
-  for mesmo incidente do provedor, reabrir o PR ou empurrar commit vazio não ajuda: esperar o
+  for mesmo incidente do provedor (conferir a página de status dele antes de pedir à filha que
+  refaça o CI; com o serviço degradado as tentativas não criam execuções), reabrir o PR ou empurrar commit vazio não ajuda: esperar o
   incidente acabar. Sem conflito e sem incidente, o GitHub às vezes só não dispara no push: fechar
   e reabrir o PR costuma disparar. Para ver o que rodou, consultar os check-runs do commit
   (`gh api repos/<r>/commits/<sha>/check-runs`), que mostram runs que a lista de runs omite.
@@ -18,15 +19,17 @@
   à filha dona com "merge comum da produção, preserve os dois lados".
 - **PR mesclável na abertura entra em conflito minutos depois** quando outro lote mescla no mesmo
   repositório. Conferir `mergeable` de novo logo antes da revisão e logo antes do merge.
-- **Método de merge recusado**: alguns repositórios não aceitam merge commit, só squash ou rebase.
-  Antes do primeiro merge num repositório, conferir os métodos permitidos
+- **Método de merge recusado**: alguns repositórios não aceitam merge commit, só squash ou rebase,
+  e o merge em lote para no meio da lista. Antes do primeiro merge num repositório, conferir os métodos permitidos
   (`gh repo view <r> --json mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed`).
 - **Sem a CLI do provedor de git** (`gh`) instalada e autenticada, as filhas fazem push mas não
   abrem PR, e o lote fica parado esperando o dono. Conferir (`gh auth status`) antes de planejar
   PRs.
-- **Análise sobre checkout atrasado**: antes de analisar ou abrir frentes, conferir se o checkout
-  local está atrás da produção (`git fetch origin && git status -sb`). Análise feita sobre árvore
-  velha cita como inexistentes arquivos que já existem.
+- **Análise ou frentes sobre checkout atrasado**: antes de analisar ou abrir frentes, conferir se o
+  checkout local está atrás da produção (`git fetch origin && git status -sb`). Análise feita sobre
+  árvore velha cita como inexistentes arquivos que já existem; filhas cortadas de uma base local
+  velha partem todas do ponto errado, com conflito em todos os PRs e testes contra código antigo.
+  Atualizar a base local ou cortar de `origin/<base>`.
 - **Hipótese do dono pode não se confirmar** (ex.: "é texto fixo" e era a LLM de dois robôs).
   Brief pede diagnóstico com evidência antes de corrigir.
 - **Regra do dono que muda volume** (limites, lembretes): a filha simula com dados reais
@@ -42,7 +45,9 @@
 - **`gh pr merge --auto` mesclou na hora**: sem check obrigatório no repositório, "quando o CI
   passar" não espera nada. Usar o `mergeit` de `merge-ci.md`.
 - **Deploy com instruções desatualizadas**: outro orquestrador publicou no meio. Comparar a versão
-  no servidor com a ponta da branch e com o estado logo antes de cada deploy.
+  no servidor com a ponta da branch e com o estado logo antes de cada deploy. Se o servidor já roda
+  um commit que contém o seu merge (outro lote publicou), não publicar de novo: só reiniciaria os
+  serviços à toa.
 - **Brief não antecipa autorização.** "O dono já autorizou X" só entra no brief com as palavras
   dele já registradas em "Decisões do dono" do estado.
 - **Comandos de deploy se encadeiam com `&&`, nunca com `;`.** Com `;`, o passo seguinte roda
@@ -62,7 +67,9 @@
   sessão do dono. Conferir isso na revisão.
 - **Bundle git criado a partir de uma ref remota** guarda essa ref com o mesmo nome completo (ex.:
   `refs/remotes/origin/main`). No servidor, buscar exatamente o nome que `git bundle list-heads
-  <arquivo>` lista.
+  <arquivo>` lista. Se o ref de rastreio do servidor ficou num hotfix fora da história atual, o
+  fetch para esse ref é recusado: buscar para `FETCH_HEAD` e avançar a branch com
+  `git merge --ff-only FETCH_HEAD`, sem forçar o ref.
 - **Esperar processo remoto com `pgrep -f` dentro de `ssh`**: o padrão casa com a própria linha de
   comando do ssh e o laço nunca termina. Esperar por marca de fim num arquivo de log ou por PID
   gravado.
@@ -92,10 +99,12 @@
   (`tail`/`grep` do fim).
 - **Pular a revisão antes do merge "porque o PR é pequeno"**: o revisor independente achou defeito
   grave real em cerca de metade dos PRs, inclusive um segredo de desenvolvimento fora do
-  `.gitignore`. Revisar todos.
+  `.gitignore`, e num PR de uma linha (estado de interface) achou em duas rodadas casos em que a
+  linha ativa sumia ao navegar. Revisar todos.
 - **Código de concorrência** (failover, lease, época): cada rodada de correção trouxe falha grave
   nova, vista só pelo revisor independente depois do CI verde. Repetir a revisão curta depois de
-  cada correção, não só na primeira versão.
+  cada correção, não só na primeira versão. Vale também fora de concorrência quando a correção de
+  um achado grave muda o fluxo de respostas: ela pode reabrir o mesmo defeito por outro caminho.
 - **Achado "menor" do revisor que viola palavra do dono**: classificar os achados menores contra os
   requisitos explícitos do dono; um detalhe técnico menor que contraria um deles é corrigido antes
   do merge.
@@ -119,3 +128,31 @@
   registradas no estado a cada gravação.
 - **`git fetch origin <sha curto>`** falha com "couldn't find remote ref". Para preparar uma árvore
   limpa num commit, buscar o ref completo ou o SHA de 40 caracteres.
+- **Reaproveitar filha ociosa sem somar a tarefa nova**: uma filha perto de 110k que recebe uma
+  tarefa de ~30k é cortada logo ao entregar, e a continuação paga o piso só para abrir o PR. Somar
+  o contexto atual dela ao tamanho estimado da tarefa antes de reaproveitar.
+- **Correção pequena e já diagnosticada em sessão nova** paga o piso fixo de contexto à toa. Um
+  subagente numa cópia isolada do repositório (worktree) sai mais barato.
+- **Máquina de desenvolvimento com pouca memória**: em vez de insistir em instalar e rodar as
+  suítes pesadas localmente, abrir o PR como rascunho e usar o CI remoto.
+- **CI verde no PR não garante a produção**: o CI do PR rodou contra uma produção anterior, e a
+  combinação com outros merges pode falhar. Depois de cada merge, acompanhar também o CI da branch
+  de produção.
+- **Atualização automática de uma CLI no Windows**: trocar o executável em uso deixa o pacote
+  quebrado no meio. Antes, conferir se há processo dela aberto, inclusive serviços do sistema.
+- **Operação sobre vários itens que grava arquivos locais**: a revisão achou gravação feita antes
+  das validações que podiam recusar a operação inteira, e o retorno de erro perdia o aviso do
+  backup. O brief pede: decidir tudo antes, gravar só depois da última checagem.
+- **Proibição ambígua no brief** ("não regravar o arquivo" ou "não mexer na reserva"?) custou uma
+  volta de pergunta da filha. Toda proibição diz sobre qual objeto vale.
+- **Processo de teste órfão depois de um corte**: uma sessão cortada por limite pode deixar vivo um
+  processo de teste com cobertura segurando a pasta de relatório, e a rodada seguinte falha na
+  hora. Antes de rodar de novo, procurar e encerrar o processo daquela pasta.
+- **Teste que compara tempo de relógio real com margem de poucos milissegundos** falha em máquina
+  carregada. O brief pede relógio simulado e valor exato, não tolerância.
+- **Atualização ampla de documentação no fim do lote**: depois de muitos PRs ela não cabe num
+  subagente com limite de turnos (ele para sem entregar); usar sessão própria ou dividir por área.
+  Antes de delegar, conferir se outra sessão ou outro lote já edita os mesmos arquivos, senão os PRs
+  conflitam e o trabalho se repete.
+- **Mapas de contexto no `.gitignore`** não entram em PR. Atualizá-los no checkout principal já em
+  dia com a produção, porque o registro de revisão usa o código desse checkout.
