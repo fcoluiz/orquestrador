@@ -9,12 +9,23 @@
 - **CI that doesn't start on a PR**: first check whether the PR is in conflict with the production
   branch; with no merge ref the `pull_request` event doesn't run, and it looks like a service
   outage. If it really is a provider incident, reopening the PR or pushing an empty commit doesn't
-  help: wait for the incident to end.
+  help: wait for the incident to end. With no conflict and no incident, GitHub sometimes just
+  doesn't trigger on the push: closing and reopening the PR usually triggers it. To see what ran,
+  query the commit's check-runs (`gh api repos/<r>/commits/<sha>/check-runs`), which show runs the
+  run list omits.
 - **Edits on CRLF files can fail silently** (the replace doesn't find the snippet). Check the diff.
 - **Stacked branch:** once the base lands, the diff shrinks on its own; never rebase. Check
   `ahead_by` before the merge.
 - **Chained merges leave the next ones in conflict** (additive route/config files). Send it back to
   the owning child with "plain merge from production, keep both sides".
+- **A PR mergeable when opened goes into conflict minutes later** when another batch merges into
+  the same repository. Check `mergeable` again right before the review and right before the merge.
+- **Merge method refused**: some repositories don't accept merge commits, only squash or rebase.
+  Before the first merge in a repository, check the allowed methods
+  (`gh repo view <r> --json mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed`).
+- **Without the git provider's CLI** (`gh`) installed and authenticated, children push but don't
+  open the PR, and the batch stalls waiting for the owner. Check it (`gh auth status`) before
+  planning PRs.
 - **Analysis on a stale checkout**: before analyzing or opening fronts, check whether the local
   checkout is behind production (`git fetch origin && git status -sb`). An analysis done on an old
   tree cites files that already exist as missing.
@@ -75,7 +86,9 @@
   Windows, `git worktree remove` follows directory junctions and deletes the target's contents,
   outside the worktree (the main checkout's dependencies). Before removing, delete only the links
   and the regenerable folders with something that doesn't follow links (on Windows,
-  `cmd /c rmdir <link>` without `/s`) and check the parent folder's real path.
+  `cmd /c rmdir <link>` without `/s`) and check the parent folder's real path, and confirm the link
+  is gone before removing the worktree. For a read-only review, read through git (`git diff`,
+  `git show`) without creating a worktree.
 - **Automatic folder removal** (worktree cleanup, housekeeping): `git status` without `--ignored`
   doesn't see ignored local files (local env, local config), which the removal deletes for good.
   List them with `git status --ignored --porcelain` and only release the regenerable ones. Before
@@ -85,6 +98,96 @@
   Remote Claude agent update) kills the process and the end notice. Run it outside the session
   (`nohup … > <log> 2>&1 &` or a service, logging to a file) and have the session only follow the
   log (`tail`/`grep` of the end).
+- **Skipping the pre-merge review "because the PR is small"**: the independent reviewer found a
+  real serious defect in about half the PRs, including a development secret outside `.gitignore`.
+  Review them all.
+- **Concurrency code** (failover, lease, epoch): each round of fixes brought a new serious failure,
+  seen only by the independent reviewer after CI was green. Repeat the short review after every
+  fix, not only on the first version.
+- **A "minor" reviewer finding that breaks the owner's words**: classify minor findings against
+  the owner's explicit requirements; a minor technical detail that contradicts one of them is fixed
+  before the merge.
+- **An operation labeled as preview or read-only with a side effect** (runs the real command,
+  cleans temp files). The reviewer explicitly checks that each read operation writes nothing in
+  read-only mode.
+- **A reviewer brief without the tests the child didn't write**: the author's tests cover what the
+  author imagined. The reviewer's brief asks, as the case calls for: run the answer-matching
+  function on dozens of real phrases (it found false positives); cases with non-Latin text and with
+  sorting cut by a limit (green CI proves neither); say which findings the new tests don't cover
+  because they use mocks (that is how concurrency and precondition defects showed up); and whether
+  it may read production. A serious issue that depends on real data is settled in minutes by a
+  read-only count; without leave in the brief the reviewer stops at the rule and the main session
+  has to delegate the measurement.
+- **Heavy work off the main thread**: when the approved design moves heavy work off the main
+  thread, the review checks the write path and the read path separately; fixing only one leaves the
+  freeze in the other.
+- **A repository without CI, or CI that didn't test**: without CI (local merge), the read-only
+  independent review is the only barrier; it found a merge order that would break a link, focus
+  trapped in a mobile drawer, a wrong quantity parse and an entry that should stay out of the cash
+  flow. Don't skip it because the child's tests passed. With path-filtered jobs, a PR outside those
+  paths passes only the light checks: check which jobs ran before treating green as proof. With CI
+  down, don't stop everything: independent review with the touched tests run locally. Either way,
+  tell the owner, at each merge, which tests ran nowhere.
+- **A merge approval the owner gives straight to the child**: the child may merge before the main
+  session's independent review is done. The brief tells the child to only pass those approvals on
+  to the main session, without merging.
+- **A child stopped by a usage limit or a crash loses its uncommitted diff.** The brief requires a
+  WIP commit at every step, and the stopped session is never archived before a new session rescues
+  the worktree.
+- **An inherited list or an intermittent failure**: a list of points to fix from another batch may
+  be out of date, and the cause of an intermittent failure may already be recorded (and even fixed)
+  in the logs. Start the front with a short diagnosis that checks each item against the current
+  code and the real logs, before coding or spending quota reproducing the failure.
+- **"In the same pattern" as another piece of code**: before asking a session to write a field by
+  copying another piece of code, confirm the field exists in the model and in the migrations. The
+  ORM silently drops unknown keys, and the copied pattern may already be broken.
+- **A security criterion based on a marker in the folder**: when the review asks for one, check
+  that the installer or tool itself doesn't create the same marker in other people's folders. A
+  marker the system generates doesn't prove the folder is its own.
+- **Read-only analysis over several code roots**: require the child to cite every file by its full
+  path. A unit name repeated in sibling projects sent the check to the wrong root before the shared
+  source was found.
+- **A repository with more than one remote**: `gh` without an explicit repository may point to the
+  fork and fail with "PR not found". Always pass `-R <owner>/<repo>` of production.
+- **All styling in a single global file**: parallel visual fronts conflict in it. Split into new
+  files (CSS modules) or chain the fronts, each one from the previous one's branch.
+- **Two servers on the same database, each with its own queue**: every cron that runs on both
+  filters by the process's backend; otherwise one server enqueues work only the other can consume,
+  and the error hides in a queue with no consumer.
+- **Clearing queues or jobs in production**: first save a backup with a checked count and classify
+  the content (outgoing × incoming). Ask the owner only what changes where a message goes.
+- **Tracking by a pre/post tool pair** must handle the failure event and stale pending entries from
+  other sessions; otherwise a denied edit wipes the authorship of valid edits.
+- **An incremental index that resumes by offset** must check a hash of the part already read; size
+  and mtime don't detect a rewritten file that grew back.
+- **A feature that may be on by default** shows the reason for each rejected candidate or option;
+  without it the owner only sees that it didn't happen and can't diagnose it.
+- **An authorized fix with the main branch ahead**: before deploying, check whether the main branch
+  received work from another batch. If so, deploy the fix's own commit on top of the version in
+  production, not the branch tip, so nothing the owner didn't authorize goes out.
+- **Asking about a pending deploy from the recorded state**: another batch may already have
+  deployed. Before asking, check the version on each server, read-only.
+- **A hook asking to review documentation maps every turn** creates docs-only commits and changes
+  the SHA after the review. The brief tells the child to review the maps once, at the end of the
+  task, together with the code commit.
+- **A secret "already configured" on the server that isn't there**: a key reported as created was
+  not in the environment file and the feature stayed off in production. When the owner says it's
+  configured, check right away that the variable is present, without showing the value (e.g.:
+  `grep -c '^NAME=' <env>`).
+- **Turning on by default a feature that was optional** without running it on a real machine:
+  paths that only existed with test doubles (intermediate process, IPC) hid three bugs no suite
+  caught. Run it for real before changing the default. The same goes for the first real use of a
+  cross-machine feature: schedule the real test right after the deploy and read the logs on both
+  ends before calling the feature ready.
+- **A real test that depends on an owner's click** (restart, update): check in the log that the
+  event happened before concluding. A turn that goes by without a cut proves nothing if the
+  restart never came.
+- **Rewriting the metrics without the earlier batons**: each `metricas.mjs gravar` replaces the
+  whole `--bastao` list, and the estimated savings drop without warning. Pass all handoffs already
+  recorded in the state on every write, with the numbers from the last record, never rebuilt from
+  memory: made-up numbers distort the estimated savings.
+- **`git fetch origin <short sha>`** fails with "couldn't find remote ref". To prepare a clean tree
+  at a commit, fetch the full ref or the 40-character SHA.
 - **A worker in a separate process doesn't reload with the API deploy**: the new code lands only in
   the API and the worker keeps running the old one. List in the deploy plan which processes load the
   changed code (API, workers, crons) and the restart of each one.

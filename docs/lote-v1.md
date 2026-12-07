@@ -34,6 +34,27 @@ Versionamento: em `@1` os campos só crescem. Remover, renomear ou mudar o tipo 
 
 Exemplo: [`lote-v1.example.json`](lote-v1.example.json).
 
+## `savings@1` (livro-razão da economia)
+
+Contrato do Remote Claude (`docs/CONTRACT.md`, "Economia dos plugins"); o RC soma por dia para o
+relatório "Economia por fonte".
+
+- Arquivo: `${CLAUDE_CONFIG_DIR:-~/.claude}/orquestrador/savings/<session_id da principal>.jsonl`.
+  Só acréscimo, uma linha JSON por evento. `fim` não apaga (o histórico é do relatório).
+- Escrito pelo `metricas.mjs` a cada gravação do registro: quando `economia.piso` ou
+  `economia.bastao` passa do que as linhas do mesmo lote já somam, acrescenta uma linha com o
+  **delta** de cada um, em tokens (k × 1000). Regravar com os mesmos números, ou economia que cai e
+  volta, não grava de novo. Só conta como gravada a linha que o leitor do RC aceita.
+- `lote`: id do lote, criado no primeiro `gravar` e guardado no registro; depois do `fim`, o lote
+  seguinte na mesma sessão tem outro id e começa do zero. Registro anterior a este campo: `"legado"`.
+  Campo extra para o RC (o leitor ignora campo que não conhece).
+- Linha (≤ 1 KiB, nada de texto da conversa):
+  `{"schema":"savings@1","at":"<ISO com fuso>","session":"<id>","source":"orquestrador","kind":"piso"|"bastao","tokens":<inteiro>,"basis":"estimate","lote":"<id>"}`.
+- O `lote@1` não muda: segue acumulado e em k.
+- Limitação: o arquivo fica na pasta de config da conta. Depois de uma troca de conta no RC (outro
+  `CLAUDE_CONFIG_DIR`), o arquivo novo começa vazio e a economia já gravada na pasta antiga entra de
+  novo; o total pode ser contado nas duas pastas.
+
 ## Linha `ok-merge`
 
 ```
