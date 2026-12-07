@@ -1,5 +1,27 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- `armadilhas.md` / `pitfalls.md` (fourth round of curator-approved lessons): what the reviewer's
+  brief asks beyond the child's tests (real phrases for answer matching, non-Latin text, sorting cut
+  by a limit, findings hidden by mocks, leave to read production); check write and read paths when
+  moving work off the main thread; no CI or CI that didn't test (path filters, CI down: say which
+  tests ran nowhere); a child only passes on merge approvals; WIP commits and no archiving before
+  rescuing the worktree; a short diagnosis before coding on an inherited list or reproducing an
+  intermittent failure; confirm a field exists before "same pattern" writes; security markers the
+  tool itself creates; full paths across code roots; explicit `-R` with several remotes; a single
+  global stylesheet; crons on two servers sharing a database; backups before clearing production
+  queues; pre/post tool tracking; offset-resumed indexes; visible reasons for default-on features;
+  deploy an authorized fix on top of production; check servers before asking about a pending
+  deploy. Extended: removing a worktree with a junction (confirm the link is gone; read-only review
+  through git), first real cross-machine use, metrics rewritten from the last record.
+- `limites-do-app.md` / `app-limits.md`: a slow host worktree and a local-only base branch;
+  messages refused during a host cut and a successor that can't message the main session; draft
+  PRs block the SHA-pinned merge; the plugin folder renamed mid-batch; a child in another
+  permission mode. Extended: archiving a host worktree another session took over; an agent restart
+  at the end of a child's turn.
+
 ## [1.17.0] — 2026-12-05
 
 ### Added
