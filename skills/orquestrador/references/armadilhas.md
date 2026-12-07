@@ -87,7 +87,8 @@
   `git worktree remove` segue junções de diretório e apaga o conteúdo do destino, fora do worktree
   (as dependências da checkout principal). Antes de remover, apagar só os links e as pastas
   regeneráveis com algo que não segue links (no Windows, `cmd /c rmdir <link>` sem `/s`) e conferir
-  o caminho real da pasta pai.
+  o caminho real da pasta pai, e confirmar que o link sumiu antes de remover o worktree. Para
+  revisão só leitura, ler pelo git (`git diff`, `git show`) sem criar worktree.
 - **Remoção automática de pasta** (limpeza de worktree, faxina): `git status` sem `--ignored` não
   vê arquivos locais ignorados (env local, config local), que a remoção apaga sem volta. Listar com
   `git status --ignored --porcelain` e só liberar os regeneráveis. Antes de liberar a remoção,
@@ -111,6 +112,62 @@
 - **Operação rotulada como prévia ou somente leitura com efeito colateral** (roda o comando real,
   limpa temporários). O revisor confere explicitamente que cada operação de leitura não grava nada
   em modo somente leitura.
+- **Brief do revisor sem os testes que a filha não fez**: os testes da autora cobrem o que ela
+  imaginou. O brief do revisor pede, conforme o caso: rodar a função de casamento de respostas com
+  dezenas de frases reais (achou falsos positivos); casos de texto fora do alfabeto latino e de
+  ordenação com corte por limite (o CI verde não prova nenhum dos dois); dizer quais achados os
+  testes novos não cobrem por usarem mocks (assim apareceram defeitos de concorrência e de
+  pré-condição); e se ele pode ler produção. Problema grave que depende dos dados reais se decide em
+  minutos com uma contagem só de leitura; sem licença no brief o revisor para na regra e a principal
+  precisa delegar a medição.
+- **Trabalho pesado fora da thread principal**: quando o desenho aprovado manda tirar o trabalho
+  pesado da thread principal, a revisão confere a escrita e a leitura separadamente; corrigir só
+  uma deixa o travamento na outra.
+- **Repositório sem CI, ou CI que não testou**: sem CI (merge local), a revisão independente só
+  leitura é a única barreira; achou ordem de merge que quebraria um link, foco preso em gaveta
+  mobile, parse de quantidade errado e lançamento que devia ficar fora do caixa. Não pular porque os
+  testes da filha passaram. Com jobs filtrados por caminho, um PR fora desses caminhos passa só nos
+  checks leves: conferir quais jobs rodaram antes de tratar o verde como prova. Com o CI fora do ar,
+  não parar tudo: revisão independente com os testes tocados rodados localmente. Nos dois casos,
+  dizer ao dono, em cada merge, quais testes não rodaram em lugar nenhum.
+- **Aprovação de merge dada pelo dono direto à filha**: a filha pode mesclar antes de a revisão
+  independente da principal terminar. O brief manda a filha só repassar essas aprovações à
+  principal, sem mesclar.
+- **Filha parada por limite de uso ou queda perde o diff não commitado.** O brief exige commit WIP
+  a cada etapa, e a sessão parada nunca é arquivada antes de uma sessão nova resgatar o worktree.
+- **Lista herdada ou falha intermitente**: uma lista de pontos a corrigir vinda de outro lote pode
+  estar desatualizada, e a causa de uma falha intermitente pode já estar registrada (e até
+  corrigida) nos logs. Começar a frente por um diagnóstico curto que confere cada item no código
+  atual e nos logs reais, antes de codar ou de gastar cota reproduzindo a falha.
+- **"No mesmo padrão" de outro trecho do código**: antes de pedir a uma sessão que grave um campo
+  copiando outro trecho, confirmar que o campo existe no modelo e nas migrations. O ORM descarta
+  chaves desconhecidas em silêncio, e o padrão copiado pode já estar quebrado.
+- **Critério de segurança por marca na pasta**: quando a revisão pede um critério assim, conferir se
+  o próprio instalador ou ferramenta não cria a mesma marca em pastas alheias. Marca que o sistema
+  gera não prova que a pasta é dele.
+- **Análise só leitura com várias raízes de código**: exigir que a filha cite cada arquivo com o
+  caminho completo. Um nome de unit repetido em projetos irmãos levou a conferência para a raiz
+  errada antes de achar a fonte compartilhada.
+- **Repositório com mais de um remoto**: `gh` sem o repositório explícito pode apontar para o fork
+  e falhar com "PR não encontrado". Passar sempre `-R <dono>/<repo>` de produção.
+- **Estilo todo num único arquivo global**: frentes visuais paralelas conflitam nele. Dividir por
+  arquivos novos (módulos CSS) ou encadear as frentes, cada uma a partir da branch da anterior.
+- **Dois servidores no mesmo banco, cada um com sua fila**: todo cron que roda nos dois filtra pelo
+  backend do processo; sem isso um servidor enfileira trabalho que só o outro consome, e o erro
+  fica escondido numa fila sem consumidor.
+- **Limpar filas ou jobs em produção**: antes, salvar backup com contagem conferida e classificar o
+  conteúdo (envio × recebimento). Perguntar ao dono só o que muda o destino da mensagem.
+- **Rastreio por par pré/pós de ferramenta** precisa tratar o evento de falha e pendências antigas
+  de outras sessões; senão uma edição negada apaga a autoria de edições válidas.
+- **Índice incremental que retoma por offset** precisa conferir um hash do trecho já lido; tamanho e
+  mtime não detectam um arquivo reescrito que voltou a crescer.
+- **Recurso que pode ser ligado por padrão** mostra o motivo de cada candidato ou opção recusada;
+  sem isso o dono só vê que não aconteceu e não consegue diagnosticar.
+- **Correção autorizada com a branch principal à frente**: antes de publicar, conferir se a branch
+  principal recebeu trabalho de outro lote. Se recebeu, publicar o commit da própria correção sobre
+  a versão em produção, não a ponta da branch, para não subir o que o dono não autorizou.
+- **Pergunta sobre deploy pendente feita pelo estado anotado**: outro lote pode já ter publicado.
+  Antes de perguntar, conferir só por leitura a versão em cada servidor.
 - **Hook que pede revisar mapas de documentação a cada turno** gera commits só de docs e muda o SHA
   depois da revisão. O brief manda a filha revisar os mapas uma vez, no fim da tarefa, junto com o
   commit de código.
@@ -119,13 +176,16 @@
   conferir logo a presença da variável, sem mostrar o valor (ex.: `grep -c '^NOME=' <env>`).
 - **Ligar por padrão um recurso que era opcional** sem rodá-lo numa máquina real: caminhos que só
   existiam com dublês nos testes (processo intermediário, IPC) esconderam três bugs que nenhuma
-  suíte pegou. Rodar de verdade antes de mudar o padrão.
+  suíte pegou. Rodar de verdade antes de mudar o padrão. Vale também para o primeiro uso real de um
+  recurso entre máquinas: marcar o teste real logo depois do deploy e ler os logs das duas pontas
+  antes de dar o recurso por pronto.
 - **Teste real que depende de um clique do dono** (reiniciar, atualizar): conferir no log que o
   evento aconteceu antes de concluir. Um turno que passa sem corte não prova nada se o reinício
   nunca chegou.
 - **Regravar as métricas sem os bastões anteriores**: cada `metricas.mjs gravar` substitui a lista
   inteira de `--bastao`, e a economia estimada cai sem aviso. Repassar todas as passagens já
-  registradas no estado a cada gravação.
+  registradas no estado a cada gravação, com os números do último registro, nunca reconstruídos de
+  memória: números inventados distorcem a economia estimada.
 - **`git fetch origin <sha curto>`** falha com "couldn't find remote ref". Para preparar uma árvore
   limpa num commit, buscar o ref completo ou o SHA de 40 caracteres.
 - **Reaproveitar filha ociosa sem somar a tarefa nova**: uma filha perto de 110k que recebe uma

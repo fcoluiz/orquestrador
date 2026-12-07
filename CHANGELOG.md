@@ -3,6 +3,66 @@
 ## [Unreleased]
 
 ### Added
+- `armadilhas.md` / `pitfalls.md` (fourth round of curator-approved lessons): what the reviewer's
+  brief asks beyond the child's tests (real phrases for answer matching, non-Latin text, sorting cut
+  by a limit, findings hidden by mocks, leave to read production); check write and read paths when
+  moving work off the main thread; no CI or CI that didn't test (path filters, CI down: say which
+  tests ran nowhere); a child only passes on merge approvals; WIP commits and no archiving before
+  rescuing the worktree; a short diagnosis before coding on an inherited list or reproducing an
+  intermittent failure; confirm a field exists before "same pattern" writes; security markers the
+  tool itself creates; full paths across code roots; explicit `-R` with several remotes; a single
+  global stylesheet; crons on two servers sharing a database; backups before clearing production
+  queues; pre/post tool tracking; offset-resumed indexes; visible reasons for default-on features;
+  deploy an authorized fix on top of production; check servers before asking about a pending
+  deploy. Extended: removing a worktree with a junction (confirm the link is gone; read-only review
+  through git), first real cross-machine use, metrics rewritten from the last record.
+- `limites-do-app.md` / `app-limits.md`: a slow host worktree and a local-only base branch;
+  messages refused during a host cut and a successor that can't message the main session; draft
+  PRs block the SHA-pinned merge; the plugin folder renamed mid-batch; a child in another
+  permission mode. Extended: archiving a host worktree another session took over; an agent restart
+  at the end of a child's turn.
+- `armadilhas.md` / `pitfalls.md` (third round of curator-approved lessons): add the current
+  context to the new task's size before reusing an idle child; a small diagnosed fix goes to a
+  subagent in a worktree, not a new session; draft PRs and remote CI on a low-memory machine; follow
+  production CI after each merge; auto-updating a CLI on Windows with processes open; multi-item
+  operations write only after the last check; say which object a brief's prohibition applies to;
+  orphan coverage process after a cut; fake clock instead of millisecond tolerance; broad doc
+  updates at the end of a batch (own session, check for parallel edits); gitignored context maps
+  are updated in the main checkout.
+- `limites-do-app.md` / `app-limits.md`: archiving doesn't accept the 8-character short id and can
+  fail by id and title after an agent restart (leave it to the sidebar).
+
+### Changed
+- `armadilhas.md` / `pitfalls.md`: extended existing entries — check the CI provider's status page
+  before a rerun; the batch merge stops halfway on a refused method; children cut from a stale
+  local base; skip a deploy when the server already runs a commit containing the merge; bundle
+  fetch into `FETCH_HEAD` + `--ff-only` when the tracking ref is off-history; review even one-line
+  PRs; a second review when a serious fix changes the response flow.
+- `limites-do-app.md` / `app-limits.md`: the child-to-main reporting row notes repeated sightings
+  after restarts (the end-of-turn notice is enough; send the new name by `send_to_session` if
+  needed); a host-cut successor may not reach the main session (check the front by git).
+
+## [1.17.0] — 2026-12-05
+
+### Added
+- Quota-aware batches: in Remote Claude, the main session calls `plan_usage` at the start of the
+  batch and before each front. Highest window of the session's account below 60% → usual model and
+  effort; 60–85% → one effort level lower and Sonnet for writing/analysis fronts; above 85% with no
+  rotation account with headroom → no new front, it goes to the Queue and the owner gets the reset
+  time. Without the tool, nothing changes (SKILL.md step 6, `limites-do-app.md` / `app-limits.md`).
+
+## [1.16.0] — 2026-12-05
+
+### Added
+- `metricas.mjs` appends the economy to the `savings@1` ledger read by Remote Claude
+  (`<config>/orquestrador/savings/<session>.jsonl`): one line per rise of `piso` or `bastao`, with
+  the delta in tokens (k × 1000), `basis: "estimate"`. What's already written is the file's own sum,
+  so rewriting the same numbers (or a drop and a rise back) never counts twice. `lote@1` is
+  unchanged; format in `docs/lote-v1.md` (#18).
+- Child brief and main-session rules: in Remote Claude (Claude session or Codex thread), test
+  stacks go up only with `use_service` and down with `release_service`, never `docker compose up`
+  directly, and `machine_resources` is checked before heavy work. Without these tools, the usual
+  text applies (#19).
 - `armadilhas.md` / `pitfalls.md` (lessons approved by the curator): CI that doesn't start on a PR
   (check for a conflict with production first; in a provider incident, reopening or an empty commit
   doesn't help); analysis on a checkout behind production; a migration checked by regex isn't proven
@@ -26,26 +86,7 @@
   (ask it to repeat); side sessions inherit the main session's permission mode; during an agent
   update drain, opening a session answers unavailable and messages are held until the restart.
 
-- `armadilhas.md` / `pitfalls.md` (third round of curator-approved lessons): add the current
-  context to the new task's size before reusing an idle child; a small diagnosed fix goes to a
-  subagent in a worktree, not a new session; draft PRs and remote CI on a low-memory machine; follow
-  production CI after each merge; auto-updating a CLI on Windows with processes open; multi-item
-  operations write only after the last check; say which object a brief's prohibition applies to;
-  orphan coverage process after a cut; fake clock instead of millisecond tolerance; broad doc
-  updates at the end of a batch (own session, check for parallel edits); gitignored context maps
-  are updated in the main checkout.
-- `limites-do-app.md` / `app-limits.md`: archiving doesn't accept the 8-character short id and can
-  fail by id and title after an agent restart (leave it to the sidebar).
-
 ### Changed
-- `armadilhas.md` / `pitfalls.md`: extended existing entries — check the CI provider's status page
-  before a rerun; the batch merge stops halfway on a refused method; children cut from a stale
-  local base; skip a deploy when the server already runs a commit containing the merge; bundle
-  fetch into `FETCH_HEAD` + `--ff-only` when the tracking ref is off-history; review even one-line
-  PRs; a second review when a serious fix changes the response flow.
-- `limites-do-app.md` / `app-limits.md`: the child-to-main reporting row notes repeated sightings
-  after restarts (the end-of-turn notice is enough; send the new name by `send_to_session` if
-  needed); a host-cut successor may not reach the main session (check the front by git).
 - `armadilhas.md` / `pitfalls.md`: "Pending migrations" also says to check, before deploying, for
   migrations from other work that production brought and that aren't applied yet. "CI that doesn't
   start on a PR" adds closing and reopening the PR when there's no conflict or incident, and the
