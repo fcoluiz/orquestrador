@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.18.0] — 2026-12-09
+
 ### Added
 - Host rollover of the main session (Remote Claude replaces it near the context limit, moving the
   children, instead of compacting): `metricas.mjs handoff [--ultimo=…]` prints the handoff block
