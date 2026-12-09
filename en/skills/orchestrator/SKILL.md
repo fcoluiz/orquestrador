@@ -285,9 +285,13 @@ already its own. Read in this order, without redoing anything:
    the state's `Main:` line with its own id;
 4. only the `references/` the next action needs.
 
-Stop with **one line** of status (active fronts, queued decisions, what it waits for). Don't
-recreate the state, resend briefs, ask the owner again what they already decided (the queue and
-the state hold their words), open sessions just to check, or sweep repositories. Briefs and notes
+After `assumir` and `decisoes`, **ask right in this turn** the pending decisions in the queue
+(including ones the old session asked that the owner never answered) with the app's multiple-choice
+question, up to 4, most urgent first, in the "Ask the decisions" format (merge and deploy oks come
+as a card here, without waiting for the owner to ask). Empty queue: nothing to ask. Close with the
+status line and the board of fronts (active fronts, queued decisions, what it waits for). Decided
+is not pending: don't recreate the state, resend briefs, ask the owner again what they already
+decided (the queue and the state hold their words), open sessions just to check, or sweep repositories. Briefs and notes
 that cite the old id still work: the host delivers to the successor what is sent to the old one.
 `assumir` saying "nothing to take over" = already done; carry on. `assumir` refused = tell the
 owner in one line and write nothing until they answer.
