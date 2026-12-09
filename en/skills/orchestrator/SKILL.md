@@ -62,6 +62,9 @@ in every brief.
 
 - Never replaces itself with a "(cont.)" and **ignores the hook notice to switch sessions because
   of context** (end-of-turn notices only reach the session that created the child). Stays lean.
+  Exception: with `ORQUESTRADOR_HOST_ROLLOVER=1` in the environment the host replaces the main
+  session ("Resuming after the host rollover" section); it answers the host's handoff request and
+  never opens its own successor.
 - The only one that decides PRs, merge order, migrations and deploys.
 - Verifies every child note in git/GitHub before telling the owner "done" (a note is a report).
 - Answers every confirmation to the owner and forwards it to the child **quoting the owner's
@@ -224,7 +227,8 @@ peak 450k), and the bulk came from `git`/`gh` output and repeated archiving, not
 - After a compaction (automatic conversation summary), before acting: re-read this SKILL.md
   (absolute path recorded in the state) and the batch state file. The skill does not reload by
   itself (only the owner triggers it, via `/orchestrator`), and the summary loses rules.
-- **~200k: compact the main session**, never replace it (compaction keeps the same session, so the
+- **~200k: compact the main session** (when the host does not replace it: no
+  `ORQUESTRADOR_HOST_ROLLOVER=1`), never replace it on its own (compaction keeps the same session, so the
   children's notices keep arriving). First, bring the batch state up to date. With the plugin, the
   band compacts it by itself at the end of the turn in which the main session crosses the limit,
   with instructions that keep the state and skill paths. Codex has no band: with the plugin hooks
@@ -233,10 +237,44 @@ peak 450k), and the bulk came from `git`/`gh` output and repeated archiving, not
   owner to type `/compact` followed by the text of `metricas.mjs instrucoes`.
 - Notices from **other plugins** suggesting a new session because of context (e.g. the
   context-tools handoff) do not apply to the main session either: it ignores them and compacts.
+- With `ORQUESTRADOR_HOST_ROLLOVER=1` the main session **does not compact**: the band and the Codex
+  hook stand down, and the host replaces it with a new session at the end of a turn (section
+  below). What it does is keep the state current and run `metricas.mjs gravar` every turn (that is
+  the "clean point" the host waits for).
 - Only **children** never compact: at ~200k they hand off the baton (`baton.md`).
-- Recovery (last resort, main session stuck): a new main session reads the batch state; the old children
+- Recovery (last resort, main session stuck, without the host rollover): a new main session reads the batch state; the old children
   keep running, but their end-of-turn notices don't reach the new one — the new main session asks
   each child to reply by `SendMessage` and follows them with `get_session`/`list_events`.
+
+## Resuming after the host rollover
+
+Only with `ORQUESTRADOR_HOST_ROLLOVER=1`. The host (Remote Claude) replaces the main session near
+the context limit, as it does with children, and the owner doesn't notice: the children, the
+notices and the URL move to the successor, and the old one is archived after the new one's first
+good turn.
+
+**Old one — the host's handoff request.** Run `metricas.mjs gravar` and bring the batch state up
+to date (current owner of each front, queue, decisions in the owner's words, what it was doing).
+Then `node "<skill folder>/scripts/metricas.mjs" handoff --ultimo="<what it was doing>"` and reply
+**only** with its output. Don't open sessions or message children in that turn.
+
+**Successor — first turn.** The prompt starts with the orchestrator command and `continuar
+--de=<old id> --estado=<file> --skill=<SKILL.md>`, and carries the handoff block. The children are
+already its own. Read in this order, without redoing anything:
+
+1. the handoff block in the prompt;
+2. the batch state file;
+3. `node "<skill folder>/scripts/metricas.mjs" assumir --de=<old id>` (**before** any `gravar` or
+   `decisao`: a new registration makes assumir refuse) and then `metricas.mjs decisoes`; replace
+   the state's `Main:` line with its own id;
+4. only the `references/` the next action needs.
+
+Stop with **one line** of status (active fronts, queued decisions, what it waits for). Don't
+recreate the state, resend briefs, ask the owner again what they already decided (the queue and
+the state hold their words), open sessions just to check, or sweep repositories. Briefs and notes
+that cite the old id still work: the host delivers to the successor what is sent to the old one.
+`assumir` saying "nothing to take over" = already done; carry on. `assumir` refused = tell the
+owner in one line and write nothing until they answer.
 
 ## Automation without stalling
 

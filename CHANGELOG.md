@@ -3,6 +3,21 @@
 ## [Unreleased]
 
 ### Added
+- Host rollover of the main session (Remote Claude replaces it near the context limit, moving the
+  children, instead of compacting): `metricas.mjs handoff [--ultimo=…]` prints the handoff block
+  from the registration (skill, script, state and notes paths, open fronts with owner, queued
+  decisions, merge oks, metrics); `metricas.mjs assumir --de=<old id>` moves the registration
+  (decision queue, repos, `compactarEm`, metrics) and `orquestrador/lote@1` to the new session id
+  and counts `trocas`. It is idempotent (no old registration → exits 0; a crash halfway is
+  finished on the next run), refuses when the new session already has its own registration, and
+  the host undoes it with `assumir --de=<new id>` on the old session. SKILL.md gets the section
+  "Retomada pela troca do host" / "Resuming after the host rollover" (handoff turn of the old
+  one; what the successor reads first, without redoing anything).
+- With `ORQUESTRADOR_HOST_ROLLOVER=1` in the environment the band (`hooks/faixa.tsx`) and the Codex
+  hook don't compact or warn about the limit (`metricas.mjs faixa` returns `compactarEm` 0). The
+  rules "never replaces itself" and "~200k: compact" apply only when the host doesn't replace the
+  main session; `bastao.md` / `baton.md`: the main session doesn't hand off a baton to itself —
+  with a host that replaces it, the host does.
 - `armadilhas.md` / `pitfalls.md` (lessons approved by the curator): CI that doesn't start on a PR
   (check for a conflict with production first; in a provider incident, reopening or an empty commit
   doesn't help); analysis on a checkout behind production; a migration checked by regex isn't proven

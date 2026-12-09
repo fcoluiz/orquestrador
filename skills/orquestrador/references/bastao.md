@@ -87,4 +87,5 @@ teste) a abrir investigação nova; o que for novo e grande fica anotado no delt
   e atualiza a coluna "dono atual" no estado. Daí em diante só enfileira tarefas para a nova dona.
 - Antecessora avisou que parou → confere no git o WIP, grava o status e arquiva a antecessora.
 - Todo turno da principal lista bastões pendentes; card perto de 7 dias → propõe de novo.
-- A principal **não** faz bastão para si mesma.
+- A principal **não** faz bastão para si mesma: com o host que troca (`ORQUESTRADOR_HOST_ROLLOVER=1`),
+  quem faz é o host (SKILL.md, "Retomada pela troca do host"); sem ele, ela compacta.

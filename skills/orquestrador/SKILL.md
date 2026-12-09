@@ -58,7 +58,9 @@ resolve o **caminho absoluto** dessa pasta, grava no estado do lote e o passa em
 ## Regras da principal
 
 - Nunca se substitui por "(cont.)" e **ignora o aviso de hook para trocar de sessão por
-  contexto** (avisos de fim de turno só chegam a quem criou a filha). Mantém-se enxuta.
+  contexto** (avisos de fim de turno só chegam a quem criou a filha). Mantém-se enxuta. Exceção:
+  com `ORQUESTRADOR_HOST_ROLLOVER=1` no ambiente quem troca a principal é o host (seção "Retomada
+  pela troca do host"); ela atende o pedido de handoff dele e nunca abre a própria sucessora.
 - Única que decide PR, ordem de merge, migrations e deploy.
 - Confere toda nota de filha no git/GitHub antes de dizer "pronto" ao dono (nota é relato).
 - Responde ao dono todas as confirmações e repassa à filha **citando as palavras do dono**.
@@ -216,7 +218,8 @@ saídas de `git`/`gh` e arquivamentos repetidos, não de decisões.
 - Depois de uma compactação (resumo automático da conversa), antes de agir: reler
   este SKILL.md (caminho absoluto anotado no estado) e o arquivo de estado do lote. A skill não
   se recarrega sozinha (só o dono a ativa, por `/orquestrador`), e o resumo perde regras.
-- **~200k: compactar a principal**, nunca trocá-la (a compactação mantém a mesma sessão, então os
+- **~200k: compactar a principal** (quando o host não troca: sem `ORQUESTRADOR_HOST_ROLLOVER=1`),
+  nunca trocá-la por conta própria (a compactação mantém a mesma sessão, então os
   avisos das filhas continuam chegando). Antes, deixar o estado do lote atualizado. Com o plugin, a
   faixa compacta sozinha ao fim do turno em que a principal passa do limite, com instruções que
   mantêm os caminhos do estado e da skill. No Codex não há faixa: com os hooks do plugin (Remote
@@ -225,11 +228,44 @@ saídas de `git`/`gh` e arquivamentos repetidos, não de decisões.
   seguido do texto de `metricas.mjs instrucoes`.
 - Avisos de **outros plugins** que sugiram sessão nova por contexto (ex.: o handoff do
   context-tools) também não valem para a principal: ela ignora e compacta.
+- Com `ORQUESTRADOR_HOST_ROLLOVER=1` a principal **não compacta**: a faixa e o hook do Codex
+  ficam parados, e o host a troca por uma sessão nova no fim de um turno (seção abaixo). O que ela
+  faz é manter o estado em dia e rodar `metricas.mjs gravar` a cada turno (é o "ponto limpo" que
+  o host espera).
 - Só as **filhas** nunca compactam: em ~200k elas passam o bastão (`bastao.md`).
-- Recuperação (último caso, principal travada): uma nova
+- Recuperação (último caso, principal travada, sem a troca do host): uma nova
   principal lê o estado do lote; as filhas antigas continuam, mas os avisos de fim de turno delas
   não chegam à nova — a nova principal pede a cada filha que responda por `SendMessage` e acompanha
   por `get_session`/`list_events`.
+
+## Retomada pela troca do host
+
+Só com `ORQUESTRADOR_HOST_ROLLOVER=1`. O host (Remote Claude) troca a principal perto do limite de
+contexto, como faz com as filhas, e o dono não percebe: as filhas, os avisos e a URL passam para a
+sucessora, e a antiga é arquivada depois do primeiro turno bom da nova.
+
+**Antiga — pedido de handoff do host.** Rodar `metricas.mjs gravar` e deixar o estado do lote em
+dia (dono atual de cada frente, fila, decisões com as palavras do dono, o que estava fazendo).
+Depois `node "<pasta da skill>/scripts/metricas.mjs" handoff --ultimo="<o que estava fazendo>"` e
+responder **só** com a saída dele. Não abrir sessão, não mandar mensagem a filhas nesse turno.
+
+**Sucessora — primeiro turno.** O prompt começa com `/orquestrador continuar --de=<id antigo>
+--estado=<arquivo> --skill=<SKILL.md>` e traz o bloco do handoff. As filhas já são dela. Ler nesta
+ordem, sem refazer nada:
+
+1. o bloco do handoff do prompt;
+2. o arquivo de estado do lote;
+3. `node "<pasta da skill>/scripts/metricas.mjs" assumir --de=<id antigo>` (**antes** de qualquer
+   `gravar` ou `decisao`: o registro novo recusa o assumir) e depois `metricas.mjs decisoes`;
+   trocar a linha `Principal:` do estado pelo próprio id;
+4. só as `references/` que a próxima ação pedir.
+
+Parar com **uma linha** de situação (frentes ativas, decisões na fila, o que espera). Não recriar o
+estado, não reenviar briefs, não perguntar ao dono o que ele já decidiu (a fila e o estado têm as
+palavras dele), não abrir sessões só para conferir, não varrer repositórios. Briefs e notas que
+citam o id antigo continuam valendo: o host entrega à sucessora o que for mandado à antiga.
+`assumir` que diz "nada a assumir" = já feito; seguir. `assumir` recusado = avisar o dono numa
+linha e não gravar nada até ele responder.
 
 ## Automação sem travar
 
