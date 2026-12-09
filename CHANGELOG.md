@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.18.1] — 2026-12-09
+
 ### Fixed
 - After a host rollover, the successor main session now asks the queued pending decisions (merge
   and deploy oks included, and ones the old session left unanswered) as cards in its first turn,
