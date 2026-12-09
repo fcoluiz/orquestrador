@@ -11,12 +11,13 @@ import { fileURLToPath } from 'node:url';
 import { hostTroca, notasDoPrompt, validarLote } from '../skills/orquestrador/scripts/metricas.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../skills/orquestrador/scripts/metricas.mjs', import.meta.url));
+const T = { ORQUESTRADOR_HOST_ROLLOVER: '1' };
 const SHA = 'c6bfd5e0a1b2c3d4e5f60718293a4b5c6d7e8f90';
 
 function maquina() {
   const config = fs.mkdtempSync(path.join(os.tmpdir(), 'orq-troca-'));
   const run = (id, args, env = {}) => spawnSync(process.execPath, [SCRIPT, ...args], {
-    encoding: 'utf8', env: { ...process.env, CLAUDE_CONFIG_DIR: config, CLAUDE_CODE_SESSION_ID: id, CODEX_THREAD_ID: '', ...env },
+    encoding: 'utf8', env: { ...process.env, CLAUDE_CONFIG_DIR: config, CLAUDE_CODE_SESSION_ID: id, CODEX_THREAD_ID: '', ORQUESTRADOR_HOST_ROLLOVER: '', ...env },
   });
   const reg = (id) => path.join(config, 'orquestrador', 'sessoes', `${id}.json`);
   const lote = (id) => path.join(config, 'orquestrador', 'lotes', `${id}.json`);
@@ -63,7 +64,7 @@ test('assumir: move registro e lote@1, troca session, mantém a fila e soma troc
   try {
     lote(m);
     const antes = m.ler(m.reg('antiga'));
-    const r = m.run('nova', ['assumir', '--de=antiga']);
+    const r = m.run('nova', ['assumir', '--de=antiga'], T);
     assert.equal(r.status, 0, r.stderr);
     assert.match(r.stdout, /antiga → nova \(1 frentes abertas, 1 decisões na fila\)/);
     assert.ok(!fs.existsSync(m.reg('antiga')) && !fs.existsSync(m.lote('antiga')), 'o antigo some');
@@ -91,9 +92,9 @@ test('assumir: repetir não muda nada; queda no meio termina o que faltou', () =
   const m = maquina();
   try {
     lote(m);
-    assert.equal(m.run('nova', ['assumir', '--de=antiga']).status, 0);
+    assert.equal(m.run('nova', ['assumir', '--de=antiga'], T).status, 0);
     const depois = fs.readFileSync(m.reg('nova'), 'utf8');
-    const r = m.run('nova', ['assumir', '--de=antiga']);
+    const r = m.run('nova', ['assumir', '--de=antiga'], T);
     assert.equal(r.status, 0, r.stderr);
     assert.match(r.stdout, /já foi assumida por nova/);
     assert.equal(fs.readFileSync(m.reg('nova'), 'utf8'), depois, 'segunda vez não regrava');
@@ -103,15 +104,15 @@ test('assumir: repetir não muda nada; queda no meio termina o que faltou', () =
     try {
       lote(m2);
       const original = fs.readFileSync(m2.reg('antiga'), 'utf8');
-      assert.equal(m2.run('nova', ['assumir', '--de=antiga']).status, 0);
+      assert.equal(m2.run('nova', ['assumir', '--de=antiga'], T).status, 0);
       fs.writeFileSync(m2.reg('antiga'), original);
-      const r2 = m2.run('nova', ['assumir', '--de=antiga']);
+      const r2 = m2.run('nova', ['assumir', '--de=antiga'], T);
       assert.equal(r2.status, 0, r2.stderr);
       assert.ok(!fs.existsSync(m2.reg('antiga')));
       assert.equal(m2.ler(m2.reg('nova')).trocas, 1, 'não conta outra troca');
       // Queda entre apagar o registro antigo e o lote antigo: o lote que sobrou é limpo.
       fs.writeFileSync(m2.lote('antiga'), '{}');
-      assert.equal(m2.run('nova', ['assumir', '--de=antiga']).status, 0);
+      assert.equal(m2.run('nova', ['assumir', '--de=antiga'], T).status, 0);
       assert.ok(!fs.existsSync(m2.lote('antiga')));
     } finally {
       m2.fim();
@@ -124,22 +125,22 @@ test('assumir: repetir não muda nada; queda no meio termina o que faltou', () =
 test('assumir: id inexistente sai sem erro; id inválido, o próprio id e conflito são recusados', () => {
   const m = maquina();
   try {
-    const r = m.run('nova', ['assumir', '--de=nao-existe']);
+    const r = m.run('nova', ['assumir', '--de=nao-existe'], T);
     assert.equal(r.status, 0, r.stderr);
     assert.match(r.stdout, /nao-existe não tem registro de principal/);
     assert.ok(!fs.existsSync(m.reg('nova')), 'não cria registro do nada');
 
-    for (const de of ['', '../x', 'a b']) assert.equal(m.run('nova', ['assumir', `--de=${de}`]).status, 1, `--de=${de}`);
-    assert.equal(m.run('nova', ['assumir']).status, 1, 'sem --de');
-    assert.equal(m.run('', ['assumir', '--de=antiga']).status, 1, 'sem id da sessão');
+    for (const de of ['', '../x', 'a b']) assert.equal(m.run('nova', ['assumir', `--de=${de}`], T).status, 1, `--de=${de}`);
+    assert.equal(m.run('nova', ['assumir'], T).status, 1, 'sem --de');
+    assert.equal(m.run('', ['assumir', '--de=antiga'], T).status, 1, 'sem id da sessão');
 
     lote(m);
-    assert.equal(m.run('antiga', ['assumir', '--de=antiga']).status, 1, 'o próprio id');
+    assert.equal(m.run('antiga', ['assumir', '--de=antiga'], T).status, 1, 'o próprio id');
 
     // A nova já gravou o próprio lote antes do assumir: nada é movido.
     assert.equal(m.run('nova', ['gravar', '--frentes=1']).status, 0);
     const outro = fs.readFileSync(m.reg('nova'), 'utf8');
-    const c = m.run('nova', ['assumir', '--de=antiga']);
+    const c = m.run('nova', ['assumir', '--de=antiga'], T);
     assert.equal(c.status, 1);
     assert.match(c.stderr, /já tem registro próprio/);
     assert.equal(fs.readFileSync(m.reg('nova'), 'utf8'), outro);
@@ -147,7 +148,7 @@ test('assumir: id inexistente sai sem erro; id inválido, o próprio id e confli
 
     // Registro antigo ilegível: erro, nada apagado.
     fs.writeFileSync(m.reg('quebrada'), '{x');
-    assert.equal(m.run('outra', ['assumir', '--de=quebrada']).status, 1);
+    assert.equal(m.run('outra', ['assumir', '--de=quebrada'], T).status, 1);
     assert.ok(fs.existsSync(m.reg('quebrada')));
   } finally {
     m.fim();
@@ -158,8 +159,8 @@ test('assumir: o host desfaz com --de=<nova> na antiga, sem contar troca', () =>
   const m = maquina();
   try {
     lote(m);
-    assert.equal(m.run('nova', ['assumir', '--de=antiga']).status, 0);
-    const r = m.run('antiga', ['assumir', '--de=nova']);
+    assert.equal(m.run('nova', ['assumir', '--de=antiga'], T).status, 0);
+    const r = m.run('antiga', ['assumir', '--de=nova'], T);
     assert.equal(r.status, 0, r.stderr);
     assert.ok(!fs.existsSync(m.reg('nova')) && !fs.existsSync(m.lote('nova')));
     assert.equal(m.ler(m.reg('antiga')).trocas, 0);
@@ -202,5 +203,61 @@ test('faixa.tsx (pt e en) não compacta com ORQUESTRADOR_HOST_ROLLOVER=1', () =>
     const src = fs.readFileSync(new URL(f, import.meta.url), 'utf8');
     assert.match(src, /process\.env\?\.ORQUESTRADOR_HOST_ROLLOVER === '1'/, f);
     assert.match(src, /if \(compactando \|\| !d\.compactarEm \|\| HOST_TROCA\) return/, f);
+  }
+});
+
+test('assumir segue idempotente depois do gravar da sucessora; gravar mantém trocas e assumidoDe', () => {
+  const m = maquina();
+  try {
+    lote(m, 'old1');
+    assert.equal(m.run('new1', ['assumir', '--de=old1'], T).status, 0);
+    assert.equal(m.run('new1', ['gravar', '--frentes=3']).status, 0);
+    const reg = m.ler(m.reg('new1'));
+    assert.equal(reg.trocas, 1);
+    assert.equal(reg.assumidoDe, 'old1');
+    const r = m.run('new1', ['assumir', '--de=old1'], T);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /já foi assumida por new1/);
+    // O desfazer depois do gravar ainda subtrai.
+    assert.equal(m.run('old1', ['assumir', '--de=new1'], T).status, 0);
+    assert.equal(m.ler(m.reg('old1')).trocas, 0);
+  } finally {
+    m.fim();
+  }
+});
+
+test('assumir sem ORQUESTRADOR_HOST_ROLLOVER=1 é recusado e não toca a principal viva', () => {
+  const m = maquina();
+  try {
+    lote(m, 'viva');
+    const antes = fs.readFileSync(m.reg('viva'), 'utf8');
+    const r = m.run('intrusa', ['assumir', '--de=viva']);
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /ORQUESTRADOR_HOST_ROLLOVER=1/);
+    assert.equal(fs.readFileSync(m.reg('viva'), 'utf8'), antes);
+    assert.ok(!fs.existsSync(m.reg('intrusa')));
+  } finally {
+    m.fim();
+  }
+});
+
+test('gravação atômica: nenhum temporário sobra; aviso de registro sem "compacta" com a troca', () => {
+  const m = maquina();
+  try {
+    lote(m);
+    assert.equal(m.run('antiga', ['compactou', '--session=antiga']).status, 0);
+    for (const d of ['sessoes', 'lotes']) {
+      assert.deepEqual(fs.readdirSync(path.join(m.config, 'orquestrador', d)).filter((x) => x.endsWith('.tmp')), [], d);
+    }
+    const handoff = m.run('antiga', ['handoff']).stdout;
+    assert.match(handoff, /o que cada frente espera, bastões e cards pendentes, palavras do dono: no estado do lote/);
+    const normal = m.run('x', ['registro', '--session=sem-registro']).stdout;
+    assert.match(normal, /compactação automática em 200k/);
+    assert.match(normal, /ela compacta/);
+    const troca = m.run('x', ['registro', '--session=sem-registro'], T).stdout;
+    assert.ok(!/compact/.test(troca), troca);
+    assert.match(troca, /quem a troca é o host/);
+  } finally {
+    m.fim();
   }
 });

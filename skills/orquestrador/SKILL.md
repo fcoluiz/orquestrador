@@ -256,7 +256,9 @@ ordem, sem refazer nada:
 1. o bloco do handoff do prompt;
 2. o arquivo de estado do lote;
 3. `node "<pasta da skill>/scripts/metricas.mjs" assumir --de=<id antigo>` (**antes** de qualquer
-   `gravar` ou `decisao`: o registro novo recusa o assumir) e depois `metricas.mjs decisoes`;
+   `gravar` ou `decisao`: o registro novo recusa o assumir; o id é o da sessão do SDK,
+   `CLAUDE_CODE_SESSION_ID`/`CODEX_THREAD_ID`, não o `local_…` do Remote Claude; só roda com
+   `ORQUESTRADOR_HOST_ROLLOVER=1`) e depois `metricas.mjs decisoes`;
    trocar a linha `Principal:` do estado pelo próprio id;
 4. só as `references/` que a próxima ação pedir.
 

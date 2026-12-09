@@ -265,7 +265,9 @@ already its own. Read in this order, without redoing anything:
 1. the handoff block in the prompt;
 2. the batch state file;
 3. `node "<skill folder>/scripts/metricas.mjs" assumir --de=<old id>` (**before** any `gravar` or
-   `decisao`: a new registration makes assumir refuse) and then `metricas.mjs decisoes`; replace
+   `decisao`: a new registration makes assumir refuse; the id is the SDK session id,
+   `CLAUDE_CODE_SESSION_ID`/`CODEX_THREAD_ID`, not Remote Claude's `local_…`; it only runs with
+   `ORQUESTRADOR_HOST_ROLLOVER=1`) and then `metricas.mjs decisoes`; replace
    the state's `Main:` line with its own id;
 4. only the `references/` the next action needs.
 
