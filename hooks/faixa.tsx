@@ -150,8 +150,12 @@ async function atualizar($: EngineInterface) {
   if (novo?.compactarEm) await talvezCompactar($, sid, novo)
 }
 
+// O host troca a principal por uma sessão nova em vez de compactar (o `metricas.mjs faixa` também
+// devolve compactarEm 0 nesse caso; aqui vale mesmo se o ambiente não chegar ao script).
+const HOST_TROCA = typeof process !== 'undefined' && process.env?.ORQUESTRADOR_HOST_ROLLOVER === '1'
+
 async function talvezCompactar($: EngineInterface, sid: string, d: Dados) {
-  if (compactando || !d.compactarEm) return
+  if (compactando || !d.compactarEm || HOST_TROCA) return
   const { context } = await $.session.usage()
   const tokens = context.tokens ?? 0
   if (tokens < d.compactarEm * 1000) return

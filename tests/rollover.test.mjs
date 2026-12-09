@@ -1,0 +1,206 @@
+// Troca da principal pelo host (ORQUESTRADOR_HOST_ROLLOVER=1): `handoff`, `assumir --de` e as
+// travas que deixam de compactar.
+// Rodar: node --test tests/
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { hostTroca, notasDoPrompt, validarLote } from '../skills/orquestrador/scripts/metricas.mjs';
+
+const SCRIPT = fileURLToPath(new URL('../skills/orquestrador/scripts/metricas.mjs', import.meta.url));
+const SHA = 'c6bfd5e0a1b2c3d4e5f60718293a4b5c6d7e8f90';
+
+function maquina() {
+  const config = fs.mkdtempSync(path.join(os.tmpdir(), 'orq-troca-'));
+  const run = (id, args, env = {}) => spawnSync(process.execPath, [SCRIPT, ...args], {
+    encoding: 'utf8', env: { ...process.env, CLAUDE_CONFIG_DIR: config, CLAUDE_CODE_SESSION_ID: id, CODEX_THREAD_ID: '', ...env },
+  });
+  const reg = (id) => path.join(config, 'orquestrador', 'sessoes', `${id}.json`);
+  const lote = (id) => path.join(config, 'orquestrador', 'lotes', `${id}.json`);
+  const ler = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
+  return { config, run, reg, lote, ler, fim: () => fs.rmSync(config, { recursive: true, force: true }) };
+}
+
+// Uma principal com lote no meio: frentes, decisão na fila, ok de merge, repos e compactarEm.
+function lote(m, id = 'antiga') {
+  assert.equal(m.run(id, ['gravar', '--frentes=2', '--sessoes=3', '--pico=150', '--repos=fcoluiz/orquestrador',
+    '--estado=C:/notas/lote-x/estado.md', '--skill=C:/plugin/SKILL.md', '--compactar-em=180']).status, 0);
+  assert.equal(m.run(id, ['frente', '--nome=troca', '--estado=ativa', '--dono=local_a', '--branch=feat/x', '--prs=fcoluiz/orquestrador#17']).status, 0);
+  assert.equal(m.run(id, ['frente', '--nome=velha', '--estado=concluida']).status, 0);
+  assert.equal(m.run(id, ['decisao', '--frente=troca', '--pergunta=Mesclar?', '--opcoes=sim|não']).stdout.trim(), 'D1');
+  assert.equal(m.run(id, ['ok-merge', `--linha=ok-merge fcoluiz/orquestrador#17@${SHA}`]).status, 0);
+}
+
+test('handoff: bloco com caminhos, frentes abertas, fila e oks; sem registro é erro', () => {
+  const m = maquina();
+  try {
+    assert.equal(m.run('antiga', ['handoff']).status, 1, 'sem registro');
+    lote(m);
+    const r = m.run('antiga', ['handoff', '--ultimo=esperando o CI do #17']);
+    assert.equal(r.status, 0, r.stderr);
+    const out = r.stdout;
+    assert.match(out, /^\[orquestrador\] handoff da principal antiga$/m);
+    assert.match(out, /^skill: C:\/plugin\/SKILL\.md$/m);
+    assert.ok(out.includes(`script: ${SCRIPT}`));
+    assert.match(out, /^estado do lote: C:\/notas\/lote-x\/estado\.md$/m);
+    assert.match(out, /^pasta de notas: C:\/notas\/lote-x$/m);
+    assert.match(out, /^repos: fcoluiz\/orquestrador$/m);
+    assert.match(out, /^frentes abertas \(1\):\n- troca · ativa · dono local_a · feat\/x · fcoluiz\/orquestrador#17$/m);
+    assert.ok(!out.includes('velha'), 'frente concluída não entra');
+    assert.match(out, /^- D1 \[troca\] Mesclar\?$/m);
+    assert.ok(out.includes(`- fcoluiz/orquestrador#17 @${SHA}`));
+    assert.match(out, /^última coisa feita: esperando o CI do #17$/m);
+  } finally {
+    m.fim();
+  }
+});
+
+test('assumir: move registro e lote@1, troca session, mantém a fila e soma trocas', () => {
+  const m = maquina();
+  try {
+    lote(m);
+    const antes = m.ler(m.reg('antiga'));
+    const r = m.run('nova', ['assumir', '--de=antiga']);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /antiga → nova \(1 frentes abertas, 1 decisões na fila\)/);
+    assert.ok(!fs.existsSync(m.reg('antiga')) && !fs.existsSync(m.lote('antiga')), 'o antigo some');
+    const reg = m.ler(m.reg('nova'));
+    assert.equal(reg.trocas, 1);
+    assert.equal(reg.assumidoDe, 'antiga');
+    assert.ok(reg.at >= antes.at);
+    for (const k of ['decisoes', 'proxDecisao', 'repos', 'compactarEm', 'estado', 'skill', 'frentesLote', 'oksMerge', 'pico', 'sessoes']) {
+      assert.deepEqual(reg[k], antes[k], k);
+    }
+    const l = m.ler(m.lote('nova'));
+    assert.deepEqual(validarLote(l), []);
+    assert.equal(l.session, 'nova');
+    assert.deepEqual(l.decisoes.map((d) => d.id), ['D1']);
+    // A nova segue a numeração e a faixa responde pelo id novo.
+    assert.equal(m.run('nova', ['decisao', '--frente=troca', '--pergunta=Outra?', '--opcoes=a|b']).stdout.trim(), 'D2');
+    assert.match(m.run('nova', ['faixa', '--session=nova']).stdout, /"text"/);
+    assert.equal(m.run('nova', ['faixa', '--session=antiga']).stdout, '');
+  } finally {
+    m.fim();
+  }
+});
+
+test('assumir: repetir não muda nada; queda no meio termina o que faltou', () => {
+  const m = maquina();
+  try {
+    lote(m);
+    assert.equal(m.run('nova', ['assumir', '--de=antiga']).status, 0);
+    const depois = fs.readFileSync(m.reg('nova'), 'utf8');
+    const r = m.run('nova', ['assumir', '--de=antiga']);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /já foi assumida por nova/);
+    assert.equal(fs.readFileSync(m.reg('nova'), 'utf8'), depois, 'segunda vez não regrava');
+
+    // Queda depois de gravar o novo e antes de apagar o antigo: o antigo volta a existir.
+    const m2 = maquina();
+    try {
+      lote(m2);
+      const original = fs.readFileSync(m2.reg('antiga'), 'utf8');
+      assert.equal(m2.run('nova', ['assumir', '--de=antiga']).status, 0);
+      fs.writeFileSync(m2.reg('antiga'), original);
+      const r2 = m2.run('nova', ['assumir', '--de=antiga']);
+      assert.equal(r2.status, 0, r2.stderr);
+      assert.ok(!fs.existsSync(m2.reg('antiga')));
+      assert.equal(m2.ler(m2.reg('nova')).trocas, 1, 'não conta outra troca');
+      // Queda entre apagar o registro antigo e o lote antigo: o lote que sobrou é limpo.
+      fs.writeFileSync(m2.lote('antiga'), '{}');
+      assert.equal(m2.run('nova', ['assumir', '--de=antiga']).status, 0);
+      assert.ok(!fs.existsSync(m2.lote('antiga')));
+    } finally {
+      m2.fim();
+    }
+  } finally {
+    m.fim();
+  }
+});
+
+test('assumir: id inexistente sai sem erro; id inválido, o próprio id e conflito são recusados', () => {
+  const m = maquina();
+  try {
+    const r = m.run('nova', ['assumir', '--de=nao-existe']);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /nao-existe não tem registro de principal/);
+    assert.ok(!fs.existsSync(m.reg('nova')), 'não cria registro do nada');
+
+    for (const de of ['', '../x', 'a b']) assert.equal(m.run('nova', ['assumir', `--de=${de}`]).status, 1, `--de=${de}`);
+    assert.equal(m.run('nova', ['assumir']).status, 1, 'sem --de');
+    assert.equal(m.run('', ['assumir', '--de=antiga']).status, 1, 'sem id da sessão');
+
+    lote(m);
+    assert.equal(m.run('antiga', ['assumir', '--de=antiga']).status, 1, 'o próprio id');
+
+    // A nova já gravou o próprio lote antes do assumir: nada é movido.
+    assert.equal(m.run('nova', ['gravar', '--frentes=1']).status, 0);
+    const outro = fs.readFileSync(m.reg('nova'), 'utf8');
+    const c = m.run('nova', ['assumir', '--de=antiga']);
+    assert.equal(c.status, 1);
+    assert.match(c.stderr, /já tem registro próprio/);
+    assert.equal(fs.readFileSync(m.reg('nova'), 'utf8'), outro);
+    assert.ok(fs.existsSync(m.reg('antiga')) && fs.existsSync(m.lote('antiga')));
+
+    // Registro antigo ilegível: erro, nada apagado.
+    fs.writeFileSync(m.reg('quebrada'), '{x');
+    assert.equal(m.run('outra', ['assumir', '--de=quebrada']).status, 1);
+    assert.ok(fs.existsSync(m.reg('quebrada')));
+  } finally {
+    m.fim();
+  }
+});
+
+test('assumir: o host desfaz com --de=<nova> na antiga, sem contar troca', () => {
+  const m = maquina();
+  try {
+    lote(m);
+    assert.equal(m.run('nova', ['assumir', '--de=antiga']).status, 0);
+    const r = m.run('antiga', ['assumir', '--de=nova']);
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(!fs.existsSync(m.reg('nova')) && !fs.existsSync(m.lote('nova')));
+    assert.equal(m.ler(m.reg('antiga')).trocas, 0);
+    assert.equal(m.ler(m.lote('antiga')).session, 'antiga');
+    assert.deepEqual(m.ler(m.reg('antiga')).decisoes.map((d) => d.id), ['D1']);
+  } finally {
+    m.fim();
+  }
+});
+
+test('com ORQUESTRADOR_HOST_ROLLOVER=1 a faixa e o hook do Codex não compactam', () => {
+  assert.equal(hostTroca({ ORQUESTRADOR_HOST_ROLLOVER: '1' }), true);
+  assert.equal(hostTroca({ ORQUESTRADOR_HOST_ROLLOVER: '0' }), false);
+  assert.equal(hostTroca({}), false);
+
+  const m = maquina();
+  try {
+    lote(m);
+    const normal = JSON.parse(m.run('antiga', ['faixa', '--session=antiga']).stdout);
+    assert.equal(normal.compactarEm, 180);
+    assert.match(normal.detail, /compacta em 180k/);
+    const troca = JSON.parse(m.run('antiga', ['faixa', '--session=antiga'], { ORQUESTRADOR_HOST_ROLLOVER: '1' }).stdout);
+    assert.equal(troca.compactarEm, 0);
+    assert.ok(!/compacta em/.test(troca.detail));
+    assert.equal(troca.text, normal.text);
+  } finally {
+    m.fim();
+  }
+
+  const reg = { compactarEm: 200, decisoes: [] };
+  const r = { tokens: 250000, compactacoes: 0 };
+  const sem = notasDoPrompt({ id: 'x', prompt: 'segue', m: { ...reg }, st: {}, r });
+  assert.ok(sem.some((n) => n.includes('compacta em 200k')));
+  const com = notasDoPrompt({ id: 'x', prompt: 'segue', m: { ...reg }, st: {}, r, troca: true });
+  assert.deepEqual(com, []);
+});
+
+test('faixa.tsx (pt e en) não compacta com ORQUESTRADOR_HOST_ROLLOVER=1', () => {
+  for (const f of ['../hooks/faixa.tsx', '../en/hooks/faixa.tsx']) {
+    const src = fs.readFileSync(new URL(f, import.meta.url), 'utf8');
+    assert.match(src, /process\.env\?\.ORQUESTRADOR_HOST_ROLLOVER === '1'/, f);
+    assert.match(src, /if \(compactando \|\| !d\.compactarEm \|\| HOST_TROCA\) return/, f);
+  }
+});
