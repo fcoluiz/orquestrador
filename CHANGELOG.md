@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Fixed
+- After a host rollover, the successor main session now asks the queued pending decisions (merge
+  and deploy oks included, and ones the old session left unanswered) as cards in its first turn,
+  up to 4, instead of stopping at a status line and waiting for the owner to ask. SKILL.md
+  "Retomada pela troca do host" / "Resuming after the host rollover" (pt and en).
+
 ## [1.18.0] — 2026-12-09
 
 ### Added

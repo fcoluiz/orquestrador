@@ -276,9 +276,15 @@ ordem, sem refazer nada:
    trocar a linha `Principal:` do estado pelo próprio id;
 4. só as `references/` que a próxima ação pedir.
 
-Parar com **uma linha** de situação (frentes ativas, decisões na fila, o que espera). Não recriar o
-estado, não reenviar briefs, não perguntar ao dono o que ele já decidiu (a fila e o estado têm as
-palavras dele), não abrir sessões só para conferir, não varrer repositórios. Briefs e notas que
+Depois de `assumir` e `decisoes`, dar a linha de situação e o quadro das frentes (frentes ativas,
+decisões na fila, o que espera) e, **ainda neste turno**, **perguntar** as decisões pendentes da
+fila (inclusive as que a antiga perguntou e o dono não respondeu) com a pergunta de múltipla
+escolha do app, até 4, as mais urgentes primeiro, no formato de "Perguntar as decisões" (ok de
+merge e de deploy entram como card aqui, sem esperar o dono cobrar). Fila vazia: nada a perguntar.
+Decidido não é pendente: não perguntar ao dono o que ele já decidiu (a fila e o estado têm as
+palavras dele).
+
+Não recriar o estado, não reenviar briefs, não abrir sessões só para conferir, não varrer repositórios. Briefs e notas que
 citam o id antigo continuam valendo: o host entrega à sucessora o que for mandado à antiga.
 `assumir` que diz "nada a assumir" = já feito; seguir. `assumir` recusado = avisar o dono numa
 linha e não gravar nada até ele responder.
