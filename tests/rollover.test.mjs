@@ -281,6 +281,15 @@ test('escrever: rename bloqueado no Windows tenta de novo e, por fim, escreve di
     assert.deepEqual(fs.readdirSync(tmpDir).filter((x) => x.endsWith('.tmp')), []);
     // Outro erro não é engolido.
     assert.throws(() => escrever(f, { a: 3 }, { ...fs, renameSync: () => { throw erro('ENOENT'); } }), /ENOENT/);
+    const semTmp = () => assert.deepEqual(fs.readdirSync(tmpDir).filter((x) => x.endsWith('.tmp')), []);
+    semTmp();
+    // A escrita direta de reserva falha: o erro sobe e o temporário não fica.
+    assert.throws(() => escrever(f, { a: 4 }, {
+      ...fs,
+      renameSync: () => { throw erro('EPERM'); },
+      writeFileSync: (x, t) => { if (x === f) throw erro('EACCES'); fs.writeFileSync(x, t); },
+    }), /EACCES/);
+    semTmp();
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

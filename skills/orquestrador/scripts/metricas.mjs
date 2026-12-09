@@ -320,19 +320,23 @@ const RENAME_BLOQUEIO = new Set(['EPERM', 'EBUSY', 'EACCES']);
 export function escrever(f, m, ops = fs) {
   const txt = JSON.stringify(m, null, 2);
   const tmp = `${f}.${process.pid}.tmp`;
-  ops.writeFileSync(tmp, txt);
-  for (let i = 1; ; i++) {
-    try {
-      ops.renameSync(tmp, f);
-      return;
-    } catch (e) {
-      if (!RENAME_BLOQUEIO.has(e.code)) throw e;
-      if (i >= RENAME_TENTATIVAS) break;
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20 + 10 * i);
+  try {
+    ops.writeFileSync(tmp, txt);
+    for (let i = 1; ; i++) {
+      try {
+        ops.renameSync(tmp, f);
+        return;
+      } catch (e) {
+        if (!RENAME_BLOQUEIO.has(e.code)) throw e;
+        if (i >= RENAME_TENTATIVAS) break;
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20 + 10 * i);
+      }
     }
+    ops.writeFileSync(f, txt);
+  } finally {
+    // Depois de um rename que deu certo o temporário já não existe; em qualquer outra saída, sai daqui.
+    try { ops.unlinkSync(tmp); } catch {}
   }
-  ops.writeFileSync(f, txt);
-  try { ops.unlinkSync(tmp); } catch {}
 }
 
 function salvar(f, m) {
