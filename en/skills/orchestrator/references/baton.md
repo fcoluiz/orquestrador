@@ -94,4 +94,6 @@ delta for the successor.
   the new owner.
 - Predecessor said it stopped → check the WIP in git, write the status and archive the predecessor.
 - Every main-session turn lists pending batons; a card close to 7 days → propose it again.
-- The main session does **not** hand off a baton to itself.
+- The main session does **not** hand off a baton to itself: with a host that replaces it
+  (`ORQUESTRADOR_HOST_ROLLOVER=1`), the host does it (SKILL.md, "Resuming after the host
+  rollover"); without one, it compacts.

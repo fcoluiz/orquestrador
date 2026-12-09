@@ -3,6 +3,28 @@
 ## [Unreleased]
 
 ### Added
+- Host rollover of the main session (Remote Claude replaces it near the context limit, moving the
+  children, instead of compacting): `metricas.mjs handoff [--ultimo=…]` prints the handoff block
+  from the registration (skill, script, state and notes paths, open fronts with owner, queued
+  decisions, merge oks, metrics); `metricas.mjs assumir --de=<old id>` moves the registration
+  (decision queue, repos, `compactarEm`, metrics) and `orquestrador/lote@1` to the new session id
+  and counts `trocas`. It only runs with `ORQUESTRADOR_HOST_ROLLOVER=1`, takes the SDK session id
+  (not Remote Claude's local id), is idempotent (no old registration → exits 0, also after the
+  successor's `gravar`, which keeps `trocas`/`assumidoDe`; a crash halfway is finished on the next
+  run), refuses when the new session already has its own registration, and
+  the host undoes it with `assumir --de=<new id>` on the old session. The `savings@1` already written by
+  the old id is carried in `economiaDe`, so the successor only appends what rises beyond it. SKILL.md gets the section
+  "Retomada pela troca do host" / "Resuming after the host rollover" (handoff turn of the old
+  one; what the successor reads first, without redoing anything).
+- With `ORQUESTRADOR_HOST_ROLLOVER=1` in the environment the band (`hooks/faixa.tsx`) and the Codex
+  hook don't compact or warn about the limit (`metricas.mjs faixa` returns `compactarEm` 0). The
+  rules "never replaces itself" and "~200k: compact" apply only when the host doesn't replace the
+  main session; `bastao.md` / `baton.md`: the main session doesn't hand off a baton to itself —
+  with a host that replaces it, the host does.
+- `metricas.mjs` writes the registration and `lote@1` atomically (temp file + rename), so the band
+  and the host never read half a JSON; on Windows a rename blocked by a reader (EPERM/EBUSY/EACCES)
+  is retried 5 times and then falls back to a direct write. The forgotten-registration notice no longer talks about
+  compaction when `ORQUESTRADOR_HOST_ROLLOVER=1`.
 - `armadilhas.md` / `pitfalls.md` (fourth round of curator-approved lessons): what the reviewer's
   brief asks beyond the child's tests (real phrases for answer matching, non-Latin text, sorting cut
   by a limit, findings hidden by mocks, leave to read production); check write and read paths when

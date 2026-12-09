@@ -41,6 +41,17 @@
 //     com pluginVersion do .claude-plugin/plugin.json. `--texto` é armadilha, `--limite` é
 //     limite-do-app; o arquivo é uma lista de { text, lang?, kind? } (ou de textos). Com problema,
 //     lista cada um no stderr e sai com 1.
+//   node metricas.mjs handoff [--ultimo=<o que a principal estava fazendo>]
+//     Pedido pelo host antes de trocar a principal (ORQUESTRADOR_HOST_ROLLOVER=1): imprime o bloco
+//     do handoff a partir do registro (caminhos da skill, do script, do estado e da pasta de notas,
+//     frentes abertas com dono, decisões pendentes, oks de merge, métricas).
+//   node metricas.mjs assumir --de=<id da principal antiga>
+//     Primeiro comando da sucessora aberta pelo host: move o registro (e com ele a fila de decisões,
+//     repos, compactarEm e métricas) e o lote@1 do id antigo para o desta sessão e soma `trocas`.
+//     Só com ORQUESTRADOR_HOST_ROLLOVER=1. O id é o da sessão do SDK (CLAUDE_CODE_SESSION_ID ou
+//     CODEX_THREAD_ID, o nome do registro), não o id local do Remote Claude. Idempotente: sem o
+//     registro antigo, sai sem erro. Recusa se esta sessão já tem registro próprio (de outro lote).
+//     Para desfazer, o host roda `assumir --de=<id novo>` na antiga.
 //   node metricas.mjs fim
 //     Apaga o arquivo da sessão e o lote@1 (fim do lote): a faixa e a compactação automática param.
 //   node metricas.mjs codex --evento=prompt|pre-tool
@@ -49,6 +60,9 @@
 //     dono, só na principal registrada: travas, aviso de contexto em `compactarEm` (o dono manda
 //     /compact) e os caminhos do lote depois de uma compactação. Também lembra o registro quando a
 //     skill foi chamada. No pre-tool, recusa `gh pr merge --auto`.
+//
+// Com ORQUESTRADOR_HOST_ROLLOVER=1 no ambiente, o host troca a principal por uma sessão nova em vez
+// de compactar: a faixa e o hook do Codex não compactam nem avisam o limite.
 //
 // Id da sessão: `--sessao=<id>` (ou `--session=<id>`), senão CLAUDE_CODE_SESSION_ID (Claude Code),
 // senão CODEX_THREAD_ID (o Codex o põe no ambiente dos comandos).
@@ -70,6 +84,7 @@ const COMPACTAR_EM = 200;
 // Tamanho máximo de cada opção de decisão (viram botões; o Remote Claude aceita até 300).
 export const OPCAO_MAX = 100;
 const VALIDADE_MS = 7 * 24 * 3600 * 1000;
+export const ROLLOVER_ENV = 'ORQUESTRADOR_HOST_ROLLOVER';
 const here = fileURLToPath(import.meta.url);
 const SKILL_MD = path.join(path.dirname(here), '..', 'SKILL.md');
 const lang = /[\\/]orchestrator[\\/]/.test(here) ? 'en' : 'pt';
@@ -94,7 +109,7 @@ const TXT = {
     vazio: (k) => `${k}: obrigatório (veio vazio)`,
     qtdOpcoes: (n) => `--opcoes: de 2 a 4 opções separadas por | (recebeu ${n})`,
     badBaton: (v) => `--bastao espera ENTREGA:INICIO:PASSOS (números), veio: ${v}`,
-    usage: 'uso: metricas.mjs gravar|decisao|decidiu|decisoes|frente|ok-merge|licoes|faixa|registro|compactou|instrucoes|fim|codex [opções]',
+    usage: 'uso: metricas.mjs gravar|decisao|decidiu|decisoes|frente|ok-merge|licoes|faixa|registro|compactou|instrucoes|handoff|assumir|fim|codex [opções]',
     semRegistro: 'sessão sem registro de principal: rode gravar antes',
     qtdLicoes: (n) => `lições: de 1 a ${LICOES_MAX} (recebeu ${n})`,
     tamLicao: (n) => `texto: de ${LICAO_MIN} a ${LICAO_MAX} caracteres (recebeu ${n})`,
@@ -104,10 +119,25 @@ const TXT = {
     naoRepassada: (ids) => `⚠ ${ids} já perguntada ao dono e ainda na fila: repasse a resposta à filha (send_to_session se existir, senão SendMessage) e rode decidiu`,
     lembrete: (d) => `[orquestrador] O dono respondeu ${d.id} (frente ${d.frente}). Neste mesmo turno: repasse à filha dona citando as palavras dele (send_to_session se existir, senão SendMessage) e só então rode \`metricas.mjs decidiu --id=${d.id}\`.`,
     outroLote: (r) => `⚠ outro lote ativo também mescla/publica em ${r}: confira o servidor e o main antes de cada merge ou deploy`,
-    registro: (script, skill) => `[orquestrador] A skill foi chamada nesta sessão, mas a principal não está registrada: sem o registro não há faixa nem compactação automática em ${COMPACTAR_EM}k, mesmo quando a principal faz o trabalho sozinha. Rode agora, com o caminho do estado do lote: node "${script}" gravar --estado="<caminho do estado>" --skill="${skill}" (mais --repos=dono/repo,... se o lote mescla ou publica). Avisos de outros plugins que sugiram sessão nova por contexto não valem para a principal: ela compacta.`,
+    registro: (script, skill, troca) => `[orquestrador] A skill foi chamada nesta sessão, mas a principal não está registrada: sem o registro não há faixa nem ${troca ? 'troca pelo host (ele espera o registro gravado a cada turno)' : `compactação automática em ${COMPACTAR_EM}k`}, mesmo quando a principal faz o trabalho sozinha. Rode agora, com o caminho do estado do lote: node "${script}" gravar --estado="<caminho do estado>" --skill="${skill}" (mais --repos=dono/repo,... se o lote mescla ou publica). Avisos de outros plugins que sugiram sessão nova por contexto não valem para a principal: ${troca ? 'quem a troca é o host' : 'ela compacta'}.`,
     auto: 'orquestrador: `gh pr merge --auto` bloqueado. Ele só espera checks obrigatórios; sem nenhum, mescla na hora. Use o mergeit de merge-ci.md (espera os checks e confere o SHA aprovado).',
     posCompactar: (m) => `[orquestrador] A conversa foi compactada. Esta é a sessão PRINCIPAL do orquestrador: antes de responder ou agir, releia o SKILL.md (${m.skill || 'veja o início da conversa'}) e o estado do lote (${m.estado || 'veja o início da conversa'}).`,
     compactarCodex: (k, em) => `[orquestrador] Contexto da principal em ~${k}k (compacta em ${em}k). No Codex a sessão não se compacta sozinha nesse ponto: deixe o estado do lote em dia e, ao fim desta resposta, peça ao dono para enviar /compact. Depois da compactação, os caminhos do lote voltam no próximo prompt.`,
+    handoff: {
+      titulo: (id) => `[orquestrador] handoff da principal ${id}`,
+      skill: 'skill', script: 'script', estado: 'estado do lote', notas: 'pasta de notas', repos: 'repos',
+      frentes: (n) => `frentes abertas (${n}):`,
+      frente: (f) => `- ${f.nome} · ${f.estado} · dono ${f.dono || '—'}` + (f.branch ? ` · ${f.branch}` : '') + (f.prs.length ? ` · ${f.prs.join(', ')}` : ''),
+      oks: (n) => `oks de merge (${n}):`, ultimo: 'última coisa feita', gravado: 'registro gravado em',
+      nada: '—', vejaEstado: 'veja o estado do lote',
+      noEstado: 'o que cada frente espera, bastões e cards pendentes, palavras do dono: no estado do lote',
+    },
+    assumiu: (de, id, f, d) => `assumido: ${de} → ${id} (${f} frentes abertas, ${d} decisões na fila)`,
+    jaAssumido: (de, id) => `nada a assumir: ${de} já foi assumida por ${id}`,
+    semAntigo: (de) => `nada a assumir: ${de} não tem registro de principal (já assumida ou lote encerrado)`,
+    conflito: (id) => `esta sessão (${id}) já tem registro próprio de outro lote: nada foi movido (rode assumir antes de qualquer gravar)`,
+    mesmoId: '--de: é o id desta sessão',
+    semTroca: `assumir só roda na sucessora aberta pelo host (${ROLLOVER_ENV}=1 no ambiente)`,
   },
   en: {
     line: (m) => `metrics · fronts ${m.frentes} (sessions ${m.sessoes} · reused ${m.reaproveitadas} · subagents ${m.subagentes} · batons ${m.bastoes.length}) · PRs merged ${m.prs} · main peak ~${m.pico}k · estimated savings ~${fmt(m.economia.total)}k`,
@@ -128,7 +158,7 @@ const TXT = {
     vazio: (k) => `${k}: required (got empty)`,
     qtdOpcoes: (n) => `--opcoes: 2 to 4 options separated by | (got ${n})`,
     badBaton: (v) => `--bastao expects HANDOFF:START:STEPS (numbers), got: ${v}`,
-    usage: 'usage: metricas.mjs gravar|decisao|decidiu|decisoes|frente|ok-merge|licoes|faixa|registro|compactou|instrucoes|fim|codex [options]',
+    usage: 'usage: metricas.mjs gravar|decisao|decidiu|decisoes|frente|ok-merge|licoes|faixa|registro|compactou|instrucoes|handoff|assumir|fim|codex [options]',
     semRegistro: 'session not registered as main: run gravar first',
     qtdLicoes: (n) => `lessons: 1 to ${LICOES_MAX} (got ${n})`,
     tamLicao: (n) => `text: ${LICAO_MIN} to ${LICAO_MAX} characters (got ${n})`,
@@ -138,10 +168,25 @@ const TXT = {
     naoRepassada: (ids) => `⚠ ${ids} already asked of the owner and still queued: pass the answer to the child (send_to_session if available, else SendMessage) and run decidiu`,
     lembrete: (d) => `[orchestrator] The owner answered ${d.id} (front ${d.frente}). In this same turn: pass it to the owning child quoting their words (send_to_session if available, else SendMessage), then run \`metricas.mjs decidiu --id=${d.id}\`.`,
     outroLote: (r) => `⚠ another active batch also merges/deploys in ${r}: check the server and main before each merge or deploy`,
-    registro: (script, skill) => `[orchestrator] The skill was called in this session, but the main session is not registered: without the registration there is no band and no automatic compaction at ${COMPACTAR_EM}k, even when the main session does the work itself. Run now, with the batch state path: node "${script}" gravar --estado="<state path>" --skill="${skill}" (plus --repos=owner/repo,... if the batch merges or deploys). Notices from other plugins suggesting a new session because of context do not apply to the main session: it compacts.`,
+    registro: (script, skill, troca) => `[orchestrator] The skill was called in this session, but the main session is not registered: without the registration there is no band and no ${troca ? 'host rollover (the host waits for the registration written every turn)' : `automatic compaction at ${COMPACTAR_EM}k`}, even when the main session does the work itself. Run now, with the batch state path: node "${script}" gravar --estado="<state path>" --skill="${skill}" (plus --repos=owner/repo,... if the batch merges or deploys). Notices from other plugins suggesting a new session because of context do not apply to the main session: ${troca ? 'the host replaces it' : 'it compacts'}.`,
     auto: 'orchestrator: `gh pr merge --auto` blocked. It only waits for required checks; with none, it merges at once. Use mergeit from merge-ci.md (waits for checks and pins the approved SHA).',
     posCompactar: (m) => `[orchestrator] The conversation was compacted. This is the orchestrator MAIN session: before answering or acting, re-read SKILL.md (${m.skill || 'see the start of the conversation'}) and the batch state (${m.estado || 'see the start of the conversation'}).`,
     compactarCodex: (k, em) => `[orchestrator] Main session context at ~${k}k (compacts at ${em}k). In Codex the session does not compact itself at this point: bring the batch state up to date and, at the end of this reply, ask the owner to send /compact. After the compaction, the batch paths come back on the next prompt.`,
+    handoff: {
+      titulo: (id) => `[orchestrator] handoff of main session ${id}`,
+      skill: 'skill', script: 'script', estado: 'batch state', notas: 'notes folder', repos: 'repos',
+      frentes: (n) => `open fronts (${n}):`,
+      frente: (f) => `- ${f.nome} · ${f.estado} · owner ${f.dono || '—'}` + (f.branch ? ` · ${f.branch}` : '') + (f.prs.length ? ` · ${f.prs.join(', ')}` : ''),
+      oks: (n) => `merge oks (${n}):`, ultimo: 'last thing done', gravado: 'registration written at',
+      nada: '—', vejaEstado: 'see the batch state',
+      noEstado: 'what each front waits for, pending batons and cards, the owner\'s words: in the batch state',
+    },
+    assumiu: (de, id, f, d) => `taken over: ${de} → ${id} (${f} open fronts, ${d} queued decisions)`,
+    jaAssumido: (de, id) => `nothing to take over: ${de} was already taken over by ${id}`,
+    semAntigo: (de) => `nothing to take over: ${de} has no main-session registration (already taken over or batch ended)`,
+    conflito: (id) => `this session (${id}) already has its own registration from another batch: nothing was moved (run assumir before any gravar)`,
+    mesmoId: '--de: it is this session\'s id',
+    semTroca: `assumir only runs in the successor opened by the host (${ROLLOVER_ENV}=1 in the environment)`,
   },
 }[lang];
 
@@ -256,18 +301,50 @@ export function idDaSessao(o = {}, env = process.env) {
   return o.sessao || o.session || env.CLAUDE_CODE_SESSION_ID || env.CODEX_THREAD_ID || '';
 }
 
+// O host troca a principal por uma sessão nova (em vez de compactar) quando põe esta variável.
+export function hostTroca(env = process.env) {
+  return env[ROLLOVER_ENV] === '1';
+}
+
 function sessaoAtual(o) {
   const f = arquivo(idDaSessao(o));
   if (!f) throw new Error(TXT.noSession);
   return f;
 }
 
+// Escrita atômica (temporário + rename): a faixa e o host nunca leem um JSON pela metade.
+// No Windows o rename falha (EPERM/EBUSY/EACCES) enquanto outro processo lê o destino: tenta de
+// novo algumas vezes e, se ainda falhar, escreve direto, porque o rename nunca derruba o gravar.
+const RENAME_TENTATIVAS = 5;
+const RENAME_BLOQUEIO = new Set(['EPERM', 'EBUSY', 'EACCES']);
+export function escrever(f, m, ops = fs) {
+  const txt = JSON.stringify(m, null, 2);
+  const tmp = `${f}.${process.pid}.tmp`;
+  try {
+    ops.writeFileSync(tmp, txt);
+    for (let i = 1; ; i++) {
+      try {
+        ops.renameSync(tmp, f);
+        return;
+      } catch (e) {
+        if (!RENAME_BLOQUEIO.has(e.code)) throw e;
+        if (i >= RENAME_TENTATIVAS) break;
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20 + 10 * i);
+      }
+    }
+    ops.writeFileSync(f, txt);
+  } finally {
+    // Depois de um rename que deu certo o temporário já não existe; em qualquer outra saída, sai daqui.
+    try { ops.unlinkSync(tmp); } catch {}
+  }
+}
+
 function salvar(f, m) {
   fs.mkdirSync(dir(), { recursive: true });
-  fs.writeFileSync(f, JSON.stringify(m, null, 2));
+  escrever(f, m);
   gravarLote(f, m);
   try {
-    gravarEconomia(path.basename(f, '.json'), m.economia, m.lote ?? 'legado');
+    gravarEconomia(path.basename(f, '.json'), m.economia, m.lote ?? 'legado', m.economiaDe);
   } catch (err) {
     console.error(`savings@1 não gravado: ${err.message}`);
   }
@@ -289,18 +366,29 @@ function linhaDeEconomia(x, id, lote) {
     Number.isInteger(x.tokens) && x.tokens >= 0 && x.tokens <= 10_000_000;
 }
 
-function gravarEconomia(id, eco = {}, lote = 'legado') {
-  const f = arquivoDeEconomia(id);
+function lerEconomia(id, lote) {
   const gravado = { piso: 0, bastao: 0 };
   let atual = '';
   try {
-    atual = fs.readFileSync(f, 'utf8');
+    atual = fs.readFileSync(arquivoDeEconomia(id), 'utf8');
   } catch {}
   for (const linha of atual.split('\n')) {
     try {
       const x = JSON.parse(linha);
       if (linhaDeEconomia(x, id, lote) && Object.hasOwn(gravado, x.kind)) gravado[x.kind] += x.tokens;
     } catch {}
+  }
+  return { gravado, atual };
+}
+
+// `economiaDe` ({ id: { piso, bastao } }) é o que outras sessões do mesmo lote já gravaram: depois
+// da troca pelo host, a sucessora só lança o que passar disso.
+function gravarEconomia(id, eco = {}, lote = 'legado', economiaDe = {}) {
+  const f = arquivoDeEconomia(id);
+  const { gravado, atual } = lerEconomia(id, lote);
+  for (const [outro, v] of Object.entries(economiaDe)) {
+    if (outro === id) continue;
+    for (const kind of Object.keys(gravado)) gravado[kind] += Number.isInteger(v?.[kind]) ? v[kind] : 0;
   }
   const at = new Date().toISOString();
   const linhas = ['piso', 'bastao']
@@ -348,7 +436,7 @@ function gravarLote(f, m) {
   }
   const destino = arquivoDoLote(f);
   fs.mkdirSync(path.dirname(destino), { recursive: true });
-  fs.writeFileSync(destino, JSON.stringify(l, null, 2));
+  escrever(destino, l);
 }
 
 function frente(o) {
@@ -419,6 +507,72 @@ function decisao(o) {
   m.at = Date.now();
   salvar(f, m);
   console.log(id);
+}
+
+// Bloco do handoff da principal, pedido pelo host antes da troca. Só lê o registro: o que não
+// está nele (palavras do dono, o que cada frente espera) fica no arquivo de estado.
+function handoff(o) {
+  const f = sessaoAtual(o);
+  const m = ler(f);
+  if (!m) throw new Error(TXT.semRegistro);
+  const h = TXT.handoff;
+  const abertas = (m.frentesLote || []).filter((x) => x.estado !== 'concluida');
+  const fila = m.decisoes || [];
+  const oks = m.oksMerge || [];
+  const ultimo = texto(o, 'ultimo', 300);
+  console.log([
+    h.titulo(path.basename(f, '.json')),
+    `${h.skill}: ${m.skill || SKILL_MD}`,
+    `${h.script}: ${here}`,
+    `${h.estado}: ${m.estado || h.nada}`,
+    `${h.notas}: ${m.estado ? path.dirname(m.estado) : h.nada}`,
+    `${h.repos}: ${(m.repos || []).join(', ') || h.nada}`,
+    h.frentes(abertas.length),
+    ...abertas.map((x) => h.frente({ ...x, prs: x.prs || [] })),
+    h.noEstado,
+    TXT.fila(fila.length),
+    ...fila.map((d) => `- ${d.id} [${d.frente}] ${d.pergunta}`),
+    h.oks(oks.length),
+    ...oks.map((x) => `- ${x.repo}#${x.pr} @${x.sha}`),
+    TXT.line(m),
+    `${h.ultimo}: ${ultimo || h.vejaEstado}`,
+    `${h.gravado}: ${Number.isInteger(m.at) ? new Date(m.at).toISOString() : h.nada}`,
+  ].join('\n'));
+}
+
+// Sucessora aberta pelo host: o registro (com fila de decisões, repos, compactarEm e métricas) e o
+// lote@1 passam do id antigo para o desta sessão. Grava o novo antes de apagar o antigo e marca
+// `assumidoDe`: repetir depois de uma queda no meio termina o que faltou sem contar outra troca.
+function assumir(o) {
+  const novo = sessaoAtual(o);
+  const id = path.basename(novo, '.json');
+  const de = o.de ?? '';
+  const velho = arquivo(de);
+  if (!velho) throw new Error(TXT.bad('de', de.slice(0, 40)));
+  if (velho === novo) throw new Error(TXT.mesmoId);
+  // Só a sessão que o host abriu para trocar assume: sem a variável, uma sessão qualquer tomaria o
+  // registro de uma principal viva.
+  if (!hostTroca()) throw new Error(TXT.semTroca);
+  const atual = ler(novo);
+  const antigo = ler(velho);
+  if (!antigo) {
+    if (fs.existsSync(velho)) throw new Error(TXT.bad('de', `${de} (registro ilegível)`));
+    // Já assumido (a sucessora pode ter gravado depois): nada a fazer além de limpar o lote que sobrou.
+    const assumido = atual?.assumidoDe === de;
+    if (assumido && fs.existsSync(arquivoDoLote(velho))) fs.unlinkSync(arquivoDoLote(velho));
+    console.log(assumido ? TXT.jaAssumido(de, id) : TXT.semAntigo(de));
+    return;
+  }
+  if (atual && atual.assumidoDe !== de) throw new Error(TXT.conflito(id));
+  // Desfazer (o host devolve à antiga) não conta como outra troca.
+  const trocas = antigo.assumidoDe === id ? Math.max(0, (antigo.trocas || 0) - 1) : (antigo.trocas || 0) + 1;
+  const economiaDe = { ...antigo.economiaDe, [de]: lerEconomia(de, antigo.lote ?? 'legado').gravado };
+  const m = { ...antigo, at: Date.now(), trocas, assumidoDe: de, economiaDe };
+  salvar(novo, m);
+  fs.unlinkSync(velho);
+  if (fs.existsSync(arquivoDoLote(velho))) fs.unlinkSync(arquivoDoLote(velho));
+  const abertas = (m.frentesLote || []).filter((x) => x.estado !== 'concluida').length;
+  console.log(TXT.assumiu(de, id, abertas, (m.decisoes || []).length));
 }
 
 // Lições do fim do lote para a ferramenta `suggest_lessons` do Remote Claude. O contrato é fixo:
@@ -613,14 +767,14 @@ export function rollout(caminhoDoRollout, prev, maxLeitura = MAX_LEITURA) {
 }
 
 // As notas para o prompt do dono numa sessão Codex; `st` é o estado do hook, alterado no lugar.
-export function notasDoPrompt({ id, prompt, m, st, r, comum = [] }) {
+export function notasDoPrompt({ id, prompt, m, st, r, comum = [], troca = false }) {
   const notas = [];
   if (!m) {
     if (st.chamada === undefined) {
       if (SKILL_CODEX.test(prompt)) st.chamada = 0;
     } else if (!st.avisouRegistro && ++st.chamada >= TURNOS_SEM_REGISTRO) {
       st.avisouRegistro = true;
-      notas.push(TXT.registro(here, SKILL_MD));
+      notas.push(TXT.registro(here, SKILL_MD, troca));
     }
     return notas;
   }
@@ -637,7 +791,8 @@ export function notasDoPrompt({ id, prompt, m, st, r, comum = [] }) {
       st.compactacoes = r.compactacoes;
       notas.push(TXT.posCompactar(m));
     }
-    const limite = (m.compactarEm || 0) * 1000;
+    // Com a troca pelo host não há limite a avisar: quem age é o host.
+    const limite = troca ? 0 : (m.compactarEm || 0) * 1000;
     if (!limite || r.tokens < limite) st.alertado = false;
     else if (!st.alertado) {
       st.alertado = true;
@@ -690,7 +845,7 @@ function codexHook(o) {
     r = rollout(e.transcript_path, st.rollout);
     if (r) st.rollout = { path: r.path, offset: r.offset, tokens: r.tokens, compactacoes: r.compactacoes };
   }
-  const notas = notasDoPrompt({ id, prompt: String(e.prompt ?? ''), m, st, r, comum: m ? emComum(id, m) : [] });
+  const notas = notasDoPrompt({ id, prompt: String(e.prompt ?? ''), m, st, r, comum: m ? emComum(id, m) : [], troca: hostTroca() });
   if (m && m.compactacoes !== compactacoesAntes) salvar(arquivo(id), m);
   if (JSON.stringify(st) !== antes) {
     fs.mkdirSync(path.dirname(fst), { recursive: true });
@@ -715,6 +870,10 @@ function main() {
     m.proxDecisao = antes.proxDecisao || 1;
     m.frentesLote = antes.frentesLote || [];
     m.oksMerge = antes.oksMerge || [];
+    // A troca pelo host: `assumir` repetido e o desfazer dependem destes dois.
+    if (antes.trocas) m.trocas = antes.trocas;
+    if (antes.assumidoDe) m.assumidoDe = antes.assumidoDe;
+    if (antes.economiaDe) m.economiaDe = antes.economiaDe;
     // Id do lote para o savings@1 (o `at` é regravado a cada passo); registro sem id é de antes dele.
     m.lote = antes.lote ?? (Object.keys(antes).length ? 'legado' : String(Date.now()));
     salvar(f, { v: 2, lang, at: Date.now(), ...m });
@@ -748,17 +907,19 @@ function main() {
   }
   if (cmd === 'registro') {
     if (!arquivo(o.session)) return;
-    if (!ativa(o.session)) console.log(TXT.registro(here, SKILL_MD));
+    if (!ativa(o.session)) console.log(TXT.registro(here, SKILL_MD, hostTroca()));
     return;
   }
   if (cmd === 'faixa') {
     const m = ativa(o.session);
     if (!m) return;
     const comum = emComum(o.session, m);
+    // Com a troca pelo host, a faixa não compacta (compactarEm 0) nem anuncia o limite.
+    const mf = hostTroca() ? { ...m, compactarEm: 0 } : m;
     process.stdout.write(JSON.stringify({
       text: TXT.band(m),
-      detail: TXT.detail(m),
-      compactarEm: m.compactarEm || 0,
+      detail: TXT.detail(mf),
+      compactarEm: mf.compactarEm || 0,
       instrucoes: TXT.instr(m),
       aviso: TXT.aviso('%K'),
       decisoes: m.decisoes || [],
@@ -775,7 +936,7 @@ function main() {
     if (!m) return;
     m.compactacoes = (m.compactacoes || 0) + 1;
     m.at = Date.now();
-    fs.writeFileSync(f, JSON.stringify(m, null, 2));
+    escrever(f, m);
     return;
   }
   if (cmd === 'instrucoes') {
@@ -783,6 +944,8 @@ function main() {
     console.log(TXT.instr((f && ler(f)) || {}));
     return;
   }
+  if (cmd === 'handoff') return handoff(o);
+  if (cmd === 'assumir') return assumir(o);
   if (cmd === 'fim') {
     const id = idDaSessao(o);
     const f = arquivo(id);
