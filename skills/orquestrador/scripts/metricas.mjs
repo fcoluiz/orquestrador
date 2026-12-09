@@ -313,10 +313,26 @@ function sessaoAtual(o) {
 }
 
 // Escrita atômica (temporário + rename): a faixa e o host nunca leem um JSON pela metade.
-function escrever(f, m) {
+// No Windows o rename falha (EPERM/EBUSY/EACCES) enquanto outro processo lê o destino: tenta de
+// novo algumas vezes e, se ainda falhar, escreve direto, porque o rename nunca derruba o gravar.
+const RENAME_TENTATIVAS = 5;
+const RENAME_BLOQUEIO = new Set(['EPERM', 'EBUSY', 'EACCES']);
+export function escrever(f, m, ops = fs) {
+  const txt = JSON.stringify(m, null, 2);
   const tmp = `${f}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(m, null, 2));
-  fs.renameSync(tmp, f);
+  ops.writeFileSync(tmp, txt);
+  for (let i = 1; ; i++) {
+    try {
+      ops.renameSync(tmp, f);
+      return;
+    } catch (e) {
+      if (!RENAME_BLOQUEIO.has(e.code)) throw e;
+      if (i >= RENAME_TENTATIVAS) break;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20 + 10 * i);
+    }
+  }
+  ops.writeFileSync(f, txt);
+  try { ops.unlinkSync(tmp); } catch {}
 }
 
 function salvar(f, m) {

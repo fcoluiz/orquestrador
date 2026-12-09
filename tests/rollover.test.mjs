@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { hostTroca, notasDoPrompt, validarLote } from '../skills/orquestrador/scripts/metricas.mjs';
+import { escrever, hostTroca, notasDoPrompt, validarLote } from '../skills/orquestrador/scripts/metricas.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../skills/orquestrador/scripts/metricas.mjs', import.meta.url));
 const T = { ORQUESTRADOR_HOST_ROLLOVER: '1' };
@@ -259,5 +259,29 @@ test('gravação atômica: nenhum temporário sobra; aviso de registro sem "comp
     assert.match(troca, /quem a troca é o host/);
   } finally {
     m.fim();
+  }
+});
+
+test('escrever: rename bloqueado no Windows tenta de novo e, por fim, escreve direto', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'orq-escrever-'));
+  try {
+    const f = path.join(tmpDir, 'r.json');
+    const erro = (code) => Object.assign(new Error(code), { code });
+    // Bloqueado duas vezes, depois o rename passa.
+    let falhas = 2;
+    let renames = 0;
+    escrever(f, { a: 1 }, { ...fs, renameSync: (a, b) => { renames++; if (falhas-- > 0) throw erro('EPERM'); fs.renameSync(a, b); } });
+    assert.equal(renames, 3);
+    assert.deepEqual(JSON.parse(fs.readFileSync(f, 'utf8')), { a: 1 });
+    // Sempre bloqueado: cai na escrita direta e não deixa temporário.
+    renames = 0;
+    escrever(f, { a: 2 }, { ...fs, renameSync: () => { renames++; throw erro('EBUSY'); } });
+    assert.equal(renames, 5);
+    assert.deepEqual(JSON.parse(fs.readFileSync(f, 'utf8')), { a: 2 });
+    assert.deepEqual(fs.readdirSync(tmpDir).filter((x) => x.endsWith('.tmp')), []);
+    // Outro erro não é engolido.
+    assert.throws(() => escrever(f, { a: 3 }, { ...fs, renameSync: () => { throw erro('ENOENT'); } }), /ENOENT/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
