@@ -12,7 +12,8 @@
   (not Remote Claude's local id), is idempotent (no old registration → exits 0, also after the
   successor's `gravar`, which keeps `trocas`/`assumidoDe`; a crash halfway is finished on the next
   run), refuses when the new session already has its own registration, and
-  the host undoes it with `assumir --de=<new id>` on the old session. SKILL.md gets the section
+  the host undoes it with `assumir --de=<new id>` on the old session. The `savings@1` already written by
+  the old id is carried in `economiaDe`, so the successor only appends what rises beyond it. SKILL.md gets the section
   "Retomada pela troca do host" / "Resuming after the host rollover" (handoff turn of the old
   one; what the successor reads first, without redoing anything).
 - With `ORQUESTRADOR_HOST_ROLLOVER=1` in the environment the band (`hooks/faixa.tsx`) and the Codex
@@ -21,8 +22,49 @@
   main session; `bastao.md` / `baton.md`: the main session doesn't hand off a baton to itself —
   with a host that replaces it, the host does.
 - `metricas.mjs` writes the registration and `lote@1` atomically (temp file + rename), so the band
-  and the host never read half a JSON. The forgotten-registration notice no longer talks about
+  and the host never read half a JSON; on Windows a rename blocked by a reader (EPERM/EBUSY/EACCES)
+  is retried 5 times and then falls back to a direct write. The forgotten-registration notice no longer talks about
   compaction when `ORQUESTRADOR_HOST_ROLLOVER=1`.
+- `armadilhas.md` / `pitfalls.md` (fourth round of curator-approved lessons): what the reviewer's
+  brief asks beyond the child's tests (real phrases for answer matching, non-Latin text, sorting cut
+  by a limit, findings hidden by mocks, leave to read production); check write and read paths when
+  moving work off the main thread; no CI or CI that didn't test (path filters, CI down: say which
+  tests ran nowhere); a child only passes on merge approvals; WIP commits and no archiving before
+  rescuing the worktree; a short diagnosis before coding on an inherited list or reproducing an
+  intermittent failure; confirm a field exists before "same pattern" writes; security markers the
+  tool itself creates; full paths across code roots; explicit `-R` with several remotes; a single
+  global stylesheet; crons on two servers sharing a database; backups before clearing production
+  queues; pre/post tool tracking; offset-resumed indexes; visible reasons for default-on features;
+  deploy an authorized fix on top of production; check servers before asking about a pending
+  deploy. Extended: removing a worktree with a junction (confirm the link is gone; read-only review
+  through git), first real cross-machine use, metrics rewritten from the last record.
+- `limites-do-app.md` / `app-limits.md`: a slow host worktree and a local-only base branch;
+  messages refused during a host cut and a successor that can't message the main session; draft
+  PRs block the SHA-pinned merge; the plugin folder renamed mid-batch; a child in another
+  permission mode. Extended: archiving a host worktree another session took over; an agent restart
+  at the end of a child's turn.
+
+## [1.17.0] — 2026-12-05
+
+### Added
+- Quota-aware batches: in Remote Claude, the main session calls `plan_usage` at the start of the
+  batch and before each front. Highest window of the session's account below 60% → usual model and
+  effort; 60–85% → one effort level lower and Sonnet for writing/analysis fronts; above 85% with no
+  rotation account with headroom → no new front, it goes to the Queue and the owner gets the reset
+  time. Without the tool, nothing changes (SKILL.md step 6, `limites-do-app.md` / `app-limits.md`).
+
+## [1.16.0] — 2026-12-05
+
+### Added
+- `metricas.mjs` appends the economy to the `savings@1` ledger read by Remote Claude
+  (`<config>/orquestrador/savings/<session>.jsonl`): one line per rise of `piso` or `bastao`, with
+  the delta in tokens (k × 1000), `basis: "estimate"`. What's already written is the file's own sum,
+  so rewriting the same numbers (or a drop and a rise back) never counts twice. `lote@1` is
+  unchanged; format in `docs/lote-v1.md` (#18).
+- Child brief and main-session rules: in Remote Claude (Claude session or Codex thread), test
+  stacks go up only with `use_service` and down with `release_service`, never `docker compose up`
+  directly, and `machine_resources` is checked before heavy work. Without these tools, the usual
+  text applies (#19).
 - `armadilhas.md` / `pitfalls.md` (lessons approved by the curator): CI that doesn't start on a PR
   (check for a conflict with production first; in a provider incident, reopening or an empty commit
   doesn't help); analysis on a checkout behind production; a migration checked by regex isn't proven

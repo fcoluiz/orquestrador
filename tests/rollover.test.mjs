@@ -285,3 +285,30 @@ test('escrever: rename bloqueado no Windows tenta de novo e, por fim, escreve di
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('savings@1 na troca: a sucessora só lança o que passar do que a antiga já gravou; desfazer não duplica', () => {
+  const m = maquina();
+  const T = { ORQUESTRADOR_HOST_ROLLOVER: '1' };
+  const tokens = (id) => {
+    const f = path.join(m.config, 'orquestrador', 'savings', `${id}.jsonl`);
+    if (!fs.existsSync(f)) return 0;
+    return fs.readFileSync(f, 'utf8').trim().split('\n').reduce((s, l) => s + JSON.parse(l).tokens, 0);
+  };
+  try {
+    assert.equal(m.run('antiga', ['gravar', '--reaproveitadas=1', '--bastao=240:40:12']).status, 0);
+    const antes = tokens('antiga');
+    assert.ok(antes > 0);
+    assert.equal(m.run('nova', ['assumir', '--de=antiga'], T).status, 0);
+    assert.equal(tokens('nova'), 0, 'assumir não relança');
+    assert.equal(m.run('nova', ['gravar', '--reaproveitadas=1', '--bastao=240:40:12'], T).status, 0);
+    assert.equal(tokens('nova'), 0, 'mesmos números depois da troca');
+    assert.equal(m.run('nova', ['gravar', '--reaproveitadas=2', '--bastao=240:40:12'], T).status, 0);
+    assert.equal(tokens('nova'), 85000, 'só a subida');
+    // O host desfaz: a antiga volta e não relança o que a nova gravou.
+    assert.equal(m.run('antiga', ['assumir', '--de=nova'], T).status, 0);
+    assert.equal(m.run('antiga', ['gravar', '--reaproveitadas=2', '--bastao=240:40:12'], T).status, 0);
+    assert.equal(tokens('antiga') + tokens('nova'), antes + 85000);
+  } finally {
+    m.fim();
+  }
+});

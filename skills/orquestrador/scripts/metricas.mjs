@@ -339,6 +339,61 @@ function salvar(f, m) {
   fs.mkdirSync(dir(), { recursive: true });
   escrever(f, m);
   gravarLote(f, m);
+  try {
+    gravarEconomia(path.basename(f, '.json'), m.economia, m.lote ?? 'legado', m.economiaDe);
+  } catch (err) {
+    console.error(`savings@1 não gravado: ${err.message}`);
+  }
+}
+
+// savings@1 (docs/CONTRACT.md do Remote Claude, "Economia dos plugins"): uma linha por evento, só
+// acréscimo, com o delta em tokens (o lote@1 está em k). O já gravado é a soma das linhas do mesmo
+// lote no próprio arquivo, então regravar com os mesmos números, ou baixar e voltar a subir, não
+// conta duas vezes; um lote novo na mesma sessão (depois do `fim`) começa do zero.
+export const SAVINGS_SCHEMA = 'savings@1';
+
+function arquivoDeEconomia(id) {
+  return path.join(path.dirname(dir()), 'savings', `${id}.jsonl`);
+}
+
+// O mesmo filtro do leitor do RC: linha que ele ignora não conta como gravada.
+function linhaDeEconomia(x, id, lote) {
+  return x.schema === SAVINGS_SCHEMA && x.session === id && x.source === 'orquestrador' && (x.lote ?? 'legado') === lote &&
+    Number.isInteger(x.tokens) && x.tokens >= 0 && x.tokens <= 10_000_000;
+}
+
+function lerEconomia(id, lote) {
+  const gravado = { piso: 0, bastao: 0 };
+  let atual = '';
+  try {
+    atual = fs.readFileSync(arquivoDeEconomia(id), 'utf8');
+  } catch {}
+  for (const linha of atual.split('\n')) {
+    try {
+      const x = JSON.parse(linha);
+      if (linhaDeEconomia(x, id, lote) && Object.hasOwn(gravado, x.kind)) gravado[x.kind] += x.tokens;
+    } catch {}
+  }
+  return { gravado, atual };
+}
+
+// `economiaDe` ({ id: { piso, bastao } }) é o que outras sessões do mesmo lote já gravaram: depois
+// da troca pelo host, a sucessora só lança o que passar disso.
+function gravarEconomia(id, eco = {}, lote = 'legado', economiaDe = {}) {
+  const f = arquivoDeEconomia(id);
+  const { gravado, atual } = lerEconomia(id, lote);
+  for (const [outro, v] of Object.entries(economiaDe)) {
+    if (outro === id) continue;
+    for (const kind of Object.keys(gravado)) gravado[kind] += Number.isInteger(v?.[kind]) ? v[kind] : 0;
+  }
+  const at = new Date().toISOString();
+  const linhas = ['piso', 'bastao']
+    .map((kind) => ({ kind, tokens: (Number.isInteger(eco[kind]) ? eco[kind] : 0) * 1000 - gravado[kind] }))
+    .filter((x) => x.tokens > 0)
+    .map((x) => JSON.stringify({ schema: SAVINGS_SCHEMA, at, session: id, source: 'orquestrador', kind: x.kind, tokens: Math.min(x.tokens, 10_000_000), basis: 'estimate', lote }));
+  if (!linhas.length) return;
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  fs.appendFileSync(f, (atual && !atual.endsWith('\n') ? '\n' : '') + linhas.join('\n') + '\n');
 }
 
 // O registro em lote@1. Só grava documento válido: um erro aqui vai para o stderr e nunca impede
@@ -507,7 +562,8 @@ function assumir(o) {
   if (atual && atual.assumidoDe !== de) throw new Error(TXT.conflito(id));
   // Desfazer (o host devolve à antiga) não conta como outra troca.
   const trocas = antigo.assumidoDe === id ? Math.max(0, (antigo.trocas || 0) - 1) : (antigo.trocas || 0) + 1;
-  const m = { ...antigo, at: Date.now(), trocas, assumidoDe: de };
+  const economiaDe = { ...antigo.economiaDe, [de]: lerEconomia(de, antigo.lote ?? 'legado').gravado };
+  const m = { ...antigo, at: Date.now(), trocas, assumidoDe: de, economiaDe };
   salvar(novo, m);
   fs.unlinkSync(velho);
   if (fs.existsSync(arquivoDoLote(velho))) fs.unlinkSync(arquivoDoLote(velho));
@@ -813,6 +869,9 @@ function main() {
     // A troca pelo host: `assumir` repetido e o desfazer dependem destes dois.
     if (antes.trocas) m.trocas = antes.trocas;
     if (antes.assumidoDe) m.assumidoDe = antes.assumidoDe;
+    if (antes.economiaDe) m.economiaDe = antes.economiaDe;
+    // Id do lote para o savings@1 (o `at` é regravado a cada passo); registro sem id é de antes dele.
+    m.lote = antes.lote ?? (Object.keys(antes).length ? 'legado' : String(Date.now()));
     salvar(f, { v: 2, lang, at: Date.now(), ...m });
     console.log(TXT.line(m));
     return;

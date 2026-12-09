@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { LICAO_MAX, LOTE_SCHEMA, OK_MERGE, OPCAO_MAX, lerOksMerge, validarLicoes, validarLote } from '../skills/orquestrador/scripts/metricas.mjs';
+import { LICAO_MAX, LOTE_SCHEMA, OK_MERGE, OPCAO_MAX, SAVINGS_SCHEMA, lerOksMerge, validarLicoes, validarLote } from '../skills/orquestrador/scripts/metricas.mjs';
 
 const raiz = new URL('..', import.meta.url);
 const exemplo = () => JSON.parse(fs.readFileSync(new URL('docs/lote-v1.example.json', raiz), 'utf8'));
@@ -158,6 +158,55 @@ test('escritor: entrada fora do formato é recusada e não toca o lote', () => {
       assert.equal(p.run(...args).status, 1, args.join(' '));
       assert.equal(fs.readFileSync(p.lote, 'utf8'), antes, args.join(' '));
     }
+  } finally {
+    fs.rmSync(p.config, { recursive: true, force: true });
+  }
+});
+
+test('savings@1: grava só o delta, em tokens, uma vez por subida', () => {
+  const p = principal();
+  const f = path.join(p.config, 'orquestrador', 'savings', 'principal-teste.jsonl');
+  const linhas = () => fs.readFileSync(f, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  try {
+    assert.equal(p.run('gravar', '--reaproveitadas=1', '--bastao=240:40:12').status, 0);
+    let l = linhas();
+    assert.deepEqual(l.map((x) => [x.kind, x.tokens]), [['piso', 85000], ['bastao', 2400000]]);
+    for (const x of l) {
+      assert.deepEqual(Object.keys(x).sort(), ['at', 'basis', 'kind', 'lote', 'schema', 'session', 'source', 'tokens']);
+      assert.equal(x.schema, SAVINGS_SCHEMA);
+      assert.equal(x.schema, 'savings@1');
+      assert.equal(x.session, 'principal-teste');
+      assert.equal(x.source, 'orquestrador');
+      assert.equal(x.basis, 'estimate');
+      assert.match(x.at, /^\d{4}-\d{2}-\d{2}T[\d:.]+(Z|[+-]\d{2}:\d{2})$/);
+    }
+    assert.ok(fs.readFileSync(f, 'utf8').split('\n').every((s) => Buffer.byteLength(s) <= 1024));
+
+    // Mesmos números, outro verbo que regrava o lote, ou economia que cai: nenhuma linha nova.
+    assert.equal(p.run('gravar', '--reaproveitadas=1', '--bastao=240:40:12').status, 0);
+    assert.equal(p.run('frente', '--nome=x', '--estado=ativa').status, 0);
+    assert.equal(p.run('gravar', '--reaproveitadas=1').status, 0);
+    assert.equal(linhas().length, 2);
+
+    // Volta a subir: só o que passa do já gravado.
+    assert.equal(p.run('gravar', '--reaproveitadas=2', '--bastao=240:40:13').status, 0);
+    l = linhas();
+    assert.deepEqual(l.slice(2).map((x) => [x.kind, x.tokens]), [['piso', 85000], ['bastao', 200000]]);
+    assert.equal(p.ler().metricas.economia.total, 2 * 85 + 2600, 'lote@1 segue em k e acumulado');
+    assert.equal(new Set(l.map((x) => x.lote)).size, 1, 'mesmo lote em todas as linhas');
+
+    // Linha que o leitor do RC ignora não conta como gravada.
+    fs.appendFileSync(f, JSON.stringify({ ...l[0], session: 'outra', tokens: 9_000_000 }) + '\n');
+    fs.appendFileSync(f, JSON.stringify({ ...l[0], tokens: -5 }) + '\n');
+    assert.equal(p.run('gravar', '--reaproveitadas=3', '--bastao=240:40:13').status, 0);
+    assert.deepEqual(linhas().slice(6).map((x) => [x.kind, x.tokens]), [['piso', 85000]]);
+
+    // fim + lote novo na mesma sessão, com números menores: começa do zero.
+    assert.equal(p.run('fim').status, 0);
+    assert.equal(p.run('gravar', '--reaproveitadas=1').status, 0);
+    const novo = linhas().slice(7);
+    assert.deepEqual(novo.map((x) => [x.kind, x.tokens]), [['piso', 85000]]);
+    assert.notEqual(novo[0].lote, l[0].lote);
   } finally {
     fs.rmSync(p.config, { recursive: true, force: true });
   }
