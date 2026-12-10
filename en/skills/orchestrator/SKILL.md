@@ -20,6 +20,30 @@ in every brief.
 
 ## Batch start (main)
 
+**Triage (before step 1).** Orchestrating only pays off with **3 or more independent fronts**, each
+with work for dozens of steps (~30 or more). Measured in Remote Claude: with 1 or 2 fronts the main
+session is about half the cost and the batch comes out ~25% more expensive than a plain session;
+from 3 fronts on, the cost per front drops. If the request has fewer than 3 independent fronts, is
+short or covers a single subject, **do not open children or register**. Ask with the card
+(`AskUserQuestion`):
+- `header`: "Triage";
+- `question`: the reason in one line (e.g. "Orchestrating does not pay off: 1 subject, ~2 fronts.
+  How to proceed?");
+- options "Continue as a plain session (Recommended)" (description: this session does the work
+  alone, with no batch and no band) and "Orchestrate anyway" (description: opens the batch and the
+  children; costs more at this size).
+
+Answers:
+- Plain session → `node "<skill folder>/scripts/metricas.mjs" comum` (deletes the registration if it
+  exists and silences the forgotten-registration notice). Then work as a plain session: subagents
+  are fine, `start_session` is not.
+- Orchestrate anyway → step 1.
+- No card → the same question in text, waiting for the answer.
+
+When in doubt (vague request), ask with the card: never orchestrate by default. These skip triage:
+a request that already says to orchestrate even with few fronts, the host rollover resume and
+`/orchestrator continuar`.
+
 1. Fix the notes folder (absolute path, outside the repos) and create the batch state. Optional:
    ask the owner for the continuation-experiment sentence (`app-limits.md`, "Experimental");
    without it, the batch runs with cards.
@@ -38,6 +62,11 @@ in every brief.
 2. Suggest the `permissions.md` allowlist to the owner if it is not applied yet (apply only with ok).
 3. Split into **independent** fronts (not touching the same files). Dependent fronts branch off the
    other's branch; record it in the dependency table.
+   **At most 5 subjects per main session.** A subject is a group of fronts on the same area: the
+   same repo and the same part of the code, or the same product request. Several fronts on the
+   same subject count as one. With more than 5 unrelated subjects, the main session keeps up to 5
+   and proposes moving the rest to a new main session ("Split the batch", below). The limit of 6
+   active fronts in step 5 still applies within each main session.
 4. **Front size.** Every new session pays a fixed floor (~85k of context measured: app prompt,
    tools, instructions) plus the warm-up of re-reading the topic's files. So:
    - **Session** only for a front that ends in a commit/PR or should take dozens of steps.
@@ -153,6 +182,43 @@ area) instead of a new session: it saves the floor and the warm-up.
   stays).
 - Different topic, context above ~120k, or doubt → new session. High inherited context costs more
   than the warm-up it saves.
+
+## Split the batch (a new main session for the rest)
+
+Applies when the batch goes past 5 unrelated subjects, at the start or when the owner brings a new
+subject midway. Never split to save context: compaction and the host rollover handle that. Only
+fronts that have not opened a session yet move to another main session.
+
+1. **Pick what moves**: the subjects least tied to the ones that stay. A subject that depends on an
+   active front or touches the same files stays in this main session.
+2. **Card** (`AskUserQuestion`):
+   - `header`: "Split";
+   - `question`: "<N> subjects in the batch: move <subjects> to a new main session?";
+   - options "Move to a new main session (Recommended)" (description: the new one handles <X>;
+     this one keeps <Y>) and "Keep everything here" (description: the rest waits in the Queue).
+3. **Move** → write the brief in `<notes folder>/divisao-<subject>.md` with:
+   - the owner's words about the moved subjects;
+   - the proposed fronts, with items, repos, dependencies and pitfalls already known;
+   - the line "Split from the batch <state path>; origin main session <id>".
+
+   Leave out the skill's rules: the new main session reads the skill. Then run
+   `node "<skill folder>/scripts/metricas.mjs" dividir --assunto=<slug> --titulo="<title>"
+   --frentes=a,b --brief=<file>`, with `--repos=` if they differ from the batch. The script writes
+   `orquestrador/divisao@1` (the plugin's `docs/divisao-v1.md`), which a host can read, and removes
+   those fronts from lote@1. In the state: remove the fronts from the Queue, record the owner's
+   answer under "Owner's decisions" and add a line under "Splits".
+4. **Show the owner how to open it**, using the script's output. The owner opens a new session with
+   no parent in the same project and pastes the brief's contents. The main session never opens it
+   itself: through `start_session` it would be born a child, and a child of a main session cannot
+   open sessions. In Remote Claude, if there is an "Open as a separate main session" button, it
+   does the same from the file.
+5. **Afterwards** the two main sessions are independent:
+   - each talks to the owner, decides its own merges and never messages the other's children;
+   - in the same repository, `--repos` warns and the repository lock keeps merges and deploys
+     apart;
+   - quota: the account is the same, and each checks `plan_usage` before opening a front;
+   - in Remote Claude, the batch spending cap applies per main session: tell the owner that
+     splitting also splits (and adds up) that cap.
 
 ## Continuation by context (children)
 

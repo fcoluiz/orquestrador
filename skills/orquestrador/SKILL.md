@@ -19,6 +19,30 @@ resolve o **caminho absoluto** dessa pasta, grava no estado do lote e o passa em
 
 ## Início do lote (principal)
 
+**Triagem (antes do passo 1).** Orquestrar só compensa com **3 ou mais frentes independentes**, cada
+uma com trabalho para dezenas de passos (~30 ou mais). Medido no Remote Claude: com 1 ou 2 frentes,
+a principal é cerca de metade do custo e o lote sai ~25% mais caro que uma sessão comum; de 3
+frentes em diante, o custo por frente cai. Se o pedido tem menos de 3 frentes independentes, é curto
+ou trata de um assunto só, **não abrir filhas nem registrar**. Perguntar com o card
+(`AskUserQuestion`):
+- `header`: "Triagem";
+- `question`: o motivo numa linha (ex.: "Não compensa orquestrar: 1 assunto, ~2 frentes. Como
+  seguir?");
+- opções "Seguir como sessão comum (Recomendado)" (description: esta sessão faz o trabalho sozinha,
+  sem lote e sem faixa) e "Orquestrar mesmo assim" (description: abre o lote e as filhas; custa
+  mais neste tamanho).
+
+Respostas:
+- Sessão comum → `node "<pasta da skill>/scripts/metricas.mjs" comum` (apaga o registro, se já
+  existir, e cala o aviso de registro esquecido). Depois, trabalhar como sessão comum: subagentes
+  valem, `start_session` não.
+- Orquestrar mesmo assim → passo 1.
+- Sem o card → a mesma pergunta em texto, esperando a resposta.
+
+Na dúvida (pedido vago), perguntar com o card: nunca orquestrar por padrão. Não passam pela
+triagem: pedido que já diz para orquestrar mesmo com poucas frentes, a retomada pela troca do host
+e o `/orquestrador continuar`.
+
 1. Fixar a pasta de notas (caminho absoluto, fora dos repos) e criar o estado do lote. Opcional:
    pedir ao dono a frase do experimento de continuação (`limites-do-app.md`, "Experimental");
    sem ela, o lote segue com cards.
@@ -36,6 +60,11 @@ resolve o **caminho absoluto** dessa pasta, grava no estado do lote e o passa em
 2. Sugerir ao dono a allowlist de `permissoes.md` se ainda não estiver aplicada (só aplica com ok).
 3. Dividir em frentes **independentes** (sem tocar os mesmos arquivos). Dependentes partem da
    branch da outra; registrar na tabela de dependências.
+   **No máximo 5 assuntos por principal.** Assunto é um grupo de frentes sobre a mesma área: mesmo
+   repo e mesma parte do código, ou o mesmo pedido de produto. Várias frentes do mesmo assunto
+   contam como um. Com mais de 5 assuntos sem relação entre si, a principal fica com até 5 e
+   propõe separar o excedente numa principal nova ("Dividir o lote", abaixo). O teto de 6 frentes
+   ativas do passo 5 continua valendo dentro de cada principal.
 4. **Tamanho de frente.** Toda sessão nova paga um piso fixo (~85k de contexto medido: prompt do
    app, ferramentas, instruções) e o aquecimento de reler os arquivos do assunto. Por isso:
    - **Sessão** só para frente que termina em commit/PR ou que deve levar dezenas de passos.
@@ -146,6 +175,41 @@ Uma filha que terminou a frente, está parada esperando a principal e tem contex
 - No estado vira uma **frente nova** com o mesmo dono atual (o histórico da anterior fica).
 - Assunto diferente, contexto acima de ~120k, ou dúvida → sessão nova. Contexto alto herdado
   custa mais do que o aquecimento que se economiza.
+
+## Dividir o lote (principal nova para o excedente)
+
+Vale quando o lote passa de 5 assuntos sem relação, no início ou quando o dono traz assunto novo no
+meio. Nunca dividir para ganhar contexto: para isso existem a compactação e a troca pelo host. Só
+mudam de principal frentes que ainda não abriram sessão.
+
+1. **Escolher o excedente**: os assuntos menos ligados aos que ficam. Assunto que depende de frente
+   ativa ou toca os mesmos arquivos fica nesta principal.
+2. **Card** (`AskUserQuestion`):
+   - `header`: "Dividir";
+   - `question`: "<N> assuntos no lote: separar <assuntos> numa principal nova?";
+   - opções "Separar numa principal nova (Recomendado)" (description: a nova cuida de <X>; esta
+     fica com <Y>) e "Manter tudo aqui" (description: o excedente espera na Fila).
+3. **Separar** → escrever o brief em `<pasta de notas>/divisao-<assunto>.md` com:
+   - as palavras do dono sobre os assuntos movidos;
+   - as frentes propostas, com itens, repos, dependências e armadilhas já conhecidas;
+   - a linha "Veio da divisão do lote <caminho do estado>; principal de origem <id>".
+
+   As regras da skill ficam de fora: a principal nova lê a skill. Depois rodar
+   `node "<pasta da skill>/scripts/metricas.mjs" dividir --assunto=<slug> --titulo="<título>"
+   --frentes=a,b --brief=<arquivo>`, com `--repos=` se diferirem do lote. O script grava
+   `orquestrador/divisao@1` (`docs/divisao-v1.md` do plugin), que um host pode ler, e tira essas
+   frentes do lote@1. No estado: tirar as frentes da Fila, anotar a resposta do dono em "Decisões
+   do dono" e uma linha em "Divisões".
+4. **Mostrar ao dono como abrir**, com a saída do script. O dono abre uma sessão nova, sem pai, no
+   mesmo projeto, e cola o conteúdo do brief. A principal nunca abre essa sessão: com
+   `start_session` ela nasceria filha, e filha de principal não abre sessões. No Remote Claude, se
+   houver o botão "Abrir como principal separada", ele faz o mesmo a partir do arquivo.
+5. **Depois**, as duas principais são independentes:
+   - cada uma fala com o dono, decide os próprios merges e nunca manda mensagem às filhas da outra;
+   - no mesmo repositório, `--repos` avisa e a trava do repositório separa merges e deploys;
+   - cota: a conta é a mesma, e cada uma consulta `plan_usage` antes de abrir frente;
+   - no Remote Claude, o teto de gasto do lote vale por principal: avisar o dono de que dividir
+     também divide (e soma) esse teto.
 
 ## Continuação por contexto (filhas)
 

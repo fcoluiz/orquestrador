@@ -22,6 +22,9 @@ Principal: <id> · Skill: <caminho absoluto do SKILL.md> · Produção: back <ha
 ## Fila (frentes esperando vaga; máximo de 6 ativas)
 - <frente> · itens do dono · assunto (para reaproveitar filha ociosa) · desde <data>
 
+## Divisões (assuntos levados a uma principal nova; SKILL.md, "Dividir o lote")
+- <data> <assunto> · frentes a, b · brief <caminho> · aberta pelo dono: sim/não
+
 ## Métricas (atualizar no momento de cada evento)
 - sessões novas: 0 · filhas reaproveitadas: 0 · subagentes no lugar de sessão: 0 · bastões: 0
 - PRs mesclados: 0 · contexto máx. da principal: ~0k

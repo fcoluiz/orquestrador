@@ -54,6 +54,16 @@
 //     Para desfazer, o host roda `assumir --de=<id novo>` na antiga.
 //   node metricas.mjs fim
 //     Apaga o arquivo da sessão e o lote@1 (fim do lote): a faixa e a compactação automática param.
+//   node metricas.mjs comum
+//     Triagem do início do lote: o dono escolheu seguir como sessão comum. Faz o mesmo que `fim` e
+//     marca a sessão em `<config>/orquestrador/comuns/<id>.json` para o aviso de registro esquecido
+//     não aparecer (7 dias; um `gravar` depois apaga a marca).
+//   node metricas.mjs dividir --assunto=<slug> --titulo=<texto> --frentes=a,b --brief=<arquivo .md>
+//        [--repos=dono/repo,...]
+//     Separa assuntos excedentes numa principal nova, que o dono abre. Lê o brief que a principal
+//     escreveu na pasta de notas, grava `<config>/orquestrador/divisoes/<id>-<assunto>.json` no
+//     contrato `orquestrador/divisao@1` (docs/divisao-v1.md), tira do lote@1 as frentes movidas
+//     (só as que estão na fila) e imprime como abrir a principal nova.
 //   node metricas.mjs codex --evento=prompt|pre-tool
 //     Hook do Codex (hooks/codex-hooks.json), com o evento do hook no stdin. É o que dá para
 //     levar da faixa ao Codex, que não tem faixa nem deixa um hook compactar a sessão. No prompt do
@@ -109,7 +119,7 @@ const TXT = {
     vazio: (k) => `${k}: obrigatório (veio vazio)`,
     qtdOpcoes: (n) => `--opcoes: de 2 a 4 opções separadas por | (recebeu ${n})`,
     badBaton: (v) => `--bastao espera ENTREGA:INICIO:PASSOS (números), veio: ${v}`,
-    usage: 'uso: metricas.mjs gravar|decisao|decidiu|decisoes|frente|ok-merge|licoes|faixa|registro|compactou|instrucoes|handoff|assumir|fim|codex [opções]',
+    usage: 'uso: metricas.mjs gravar|decisao|decidiu|decisoes|frente|ok-merge|licoes|faixa|registro|compactou|instrucoes|handoff|assumir|fim|comum|dividir|codex [opções]',
     semRegistro: 'sessão sem registro de principal: rode gravar antes',
     qtdLicoes: (n) => `lições: de 1 a ${LICOES_MAX} (recebeu ${n})`,
     tamLicao: (n) => `texto: de ${LICAO_MIN} a ${LICAO_MAX} caracteres (recebeu ${n})`,
@@ -138,6 +148,11 @@ const TXT = {
     conflito: (id) => `esta sessão (${id}) já tem registro próprio de outro lote: nada foi movido (rode assumir antes de qualquer gravar)`,
     mesmoId: '--de: é o id desta sessão',
     semTroca: `assumir só roda na sucessora aberta pelo host (${ROLLOVER_ENV}=1 no ambiente)`,
+    comum: 'sessão comum: sem lote, sem faixa e sem aviso de registro',
+    briefLer: (f) => `--brief: não consegui ler ${f}`,
+    frenteViva: (n, e) => `frente ${n} está ${e}: só frente na fila muda de principal`,
+    dividiu: (a, f, n) => `divisão ${a} gravada em ${f} (${n} frentes saíram deste lote)`,
+    comoAbrir: (b) => `Para o dono: abra uma sessão nova no mesmo projeto (sem pai, não pela principal) e cole o conteúdo de ${b}. A sessão nova vira a principal do assunto.`,
   },
   en: {
     line: (m) => `metrics · fronts ${m.frentes} (sessions ${m.sessoes} · reused ${m.reaproveitadas} · subagents ${m.subagentes} · batons ${m.bastoes.length}) · PRs merged ${m.prs} · main peak ~${m.pico}k · estimated savings ~${fmt(m.economia.total)}k`,
@@ -158,7 +173,7 @@ const TXT = {
     vazio: (k) => `${k}: required (got empty)`,
     qtdOpcoes: (n) => `--opcoes: 2 to 4 options separated by | (got ${n})`,
     badBaton: (v) => `--bastao expects HANDOFF:START:STEPS (numbers), got: ${v}`,
-    usage: 'usage: metricas.mjs gravar|decisao|decidiu|decisoes|frente|ok-merge|licoes|faixa|registro|compactou|instrucoes|handoff|assumir|fim|codex [options]',
+    usage: 'usage: metricas.mjs gravar|decisao|decidiu|decisoes|frente|ok-merge|licoes|faixa|registro|compactou|instrucoes|handoff|assumir|fim|comum|dividir|codex [options]',
     semRegistro: 'session not registered as main: run gravar first',
     qtdLicoes: (n) => `lessons: 1 to ${LICOES_MAX} (got ${n})`,
     tamLicao: (n) => `text: ${LICAO_MIN} to ${LICAO_MAX} characters (got ${n})`,
@@ -187,6 +202,11 @@ const TXT = {
     conflito: (id) => `this session (${id}) already has its own registration from another batch: nothing was moved (run assumir before any gravar)`,
     mesmoId: '--de: it is this session\'s id',
     semTroca: `assumir only runs in the successor opened by the host (${ROLLOVER_ENV}=1 in the environment)`,
+    comum: 'plain session: no batch, no band and no registration notice',
+    briefLer: (f) => `--brief: could not read ${f}`,
+    frenteViva: (n, e) => `front ${n} is ${e}: only a queued front moves to another main session`,
+    dividiu: (a, f, n) => `split ${a} written to ${f} (${n} fronts left this batch)`,
+    comoAbrir: (b) => `For the owner: open a new session in the same project (no parent, not through the main session) and paste the contents of ${b}. The new session becomes the main session for that subject.`,
   },
 }[lang];
 
@@ -575,6 +595,116 @@ function assumir(o) {
   console.log(TXT.assumiu(de, id, abertas, (m.decisoes || []).length));
 }
 
+// Triagem: a skill foi chamada, mas o dono escolheu sessão comum. A marca cala o aviso de registro
+// esquecido (faixa e hook do Codex); fica fora de `sessoes/`, que `emComum` e o host varrem.
+function arquivoComum(id) {
+  return arquivo(id) && path.join(path.dirname(dir()), 'comuns', `${id}.json`);
+}
+
+export function sessaoComum(id) {
+  const c = arquivoComum(id);
+  const m = c && ler(c);
+  return !!m && Date.now() - m.at < VALIDADE_MS;
+}
+
+function fim(id) {
+  const f = arquivo(id);
+  if (!f) return;
+  for (const x of [f, arquivoDoLote(f), arquivoCodex(id)]) if (fs.existsSync(x)) fs.unlinkSync(x);
+}
+
+function comum(o) {
+  const id = idDaSessao(o);
+  const c = arquivoComum(id);
+  if (!c) throw new Error(TXT.noSession);
+  fim(id);
+  fs.mkdirSync(path.dirname(c), { recursive: true });
+  escrever(c, { at: Date.now() });
+  console.log(TXT.comum);
+}
+
+// Divisão de assunto numa principal nova (`orquestrador/divisao@1`, docs/divisao-v1.md). O host
+// (Remote Claude) pode ler a pasta `divisoes/` e oferecer um botão que abre a sessão com `prompt`.
+export const DIVISAO_SCHEMA = 'orquestrador/divisao@1';
+export const BRIEF_MAX = 16000;
+const ASSUNTO = /^[a-z0-9][a-z0-9-]{0,39}$/;
+
+export function comandoDaSkill(l) {
+  return l === 'en' ? '/orchestrator' : '/orquestrador';
+}
+
+// Erros do documento contra divisao@1; lista vazia quando vale.
+export function validarDivisao(d) {
+  const e = [];
+  if (!d || typeof d !== 'object') return ['documento: esperado objeto'];
+  if (d.schema !== DIVISAO_SCHEMA) e.push(`schema: esperado ${DIVISAO_SCHEMA}`);
+  if (typeof d.de !== 'string' || !/^[A-Za-z0-9_-]{1,100}$/.test(d.de)) e.push('de: id inválido');
+  if (!Number.isInteger(d.at) || d.at < 0) e.push('at: esperado int');
+  if (!['pt', 'en'].includes(d.lang)) e.push('lang: pt|en');
+  if (typeof d.assunto !== 'string' || !ASSUNTO.test(d.assunto)) e.push('assunto: [a-z0-9-], até 40');
+  if (typeof d.titulo !== 'string' || !d.titulo || d.titulo.length > 80) e.push('titulo: 1 a 80 caracteres');
+  for (const k of ['estadoOrigem', 'brief']) if (typeof d[k] !== 'string' || d[k].length > 500) e.push(`${k}: caminho até 500`);
+  if (!Array.isArray(d.repos) || d.repos.length > 20 || d.repos.some((r) => typeof r !== 'string' || !REPO.test(r))) e.push('repos: até 20 owner/repo');
+  if (!Array.isArray(d.frentes) || !d.frentes.length || d.frentes.length > 20
+    || d.frentes.some((x) => typeof x !== 'string' || !x || x.length > 60)) e.push('frentes: 1 a 20 nomes de até 60');
+  const cmd = comandoDaSkill(d.lang);
+  if (typeof d.prompt !== 'string' || !d.prompt.startsWith(`${cmd}\n`) || d.prompt.length > BRIEF_MAX + 100) {
+    e.push(`prompt: ${cmd} na primeira linha, até ${BRIEF_MAX + 100}`);
+  }
+  return e;
+}
+
+function dividir(o) {
+  const f = sessaoAtual(o);
+  const m = ler(f);
+  if (!m) throw new Error(TXT.semRegistro);
+  const id = path.basename(f, '.json');
+  const assunto = texto(o, 'assunto', 40, true);
+  if (!ASSUNTO.test(assunto)) throw new Error(TXT.bad('assunto', assunto));
+  const brief = caminho(o, 'brief', '');
+  if (!brief) throw new Error(TXT.vazio('--brief'));
+  let corpo;
+  try {
+    corpo = fs.readFileSync(brief, 'utf8').trim();
+  } catch {
+    throw new Error(TXT.briefLer(brief));
+  }
+  if (!corpo) throw new Error(TXT.vazio('--brief'));
+  if (corpo.length > BRIEF_MAX) throw new Error(TXT.longo('--brief', BRIEF_MAX, corpo.length));
+  const nomes = [...new Set((o.frentes ?? '').split(',').map((x) => x.trim()).filter(Boolean))];
+  const lista = m.frentesLote || [];
+  for (const n of nomes) {
+    const fr = lista.find((x) => x.nome === n);
+    if (fr && fr.estado !== 'fila') throw new Error(TXT.frenteViva(n, fr.estado));
+  }
+  const d = {
+    schema: DIVISAO_SCHEMA,
+    de: id,
+    at: Date.now(),
+    lang,
+    assunto,
+    titulo: texto(o, 'titulo', 80, true),
+    estadoOrigem: m.estado || '',
+    brief: path.resolve(brief),
+    repos: o.repos !== undefined ? listaRepos(o.repos) : m.repos || [],
+    frentes: nomes,
+    prompt: `${comandoDaSkill(lang)}\n\n${corpo}`,
+  };
+  const erros = validarDivisao(d);
+  if (erros.length) throw new Error(TXT.bad('dividir', erros.join('; ')));
+  const destino = path.join(path.dirname(dir()), 'divisoes', `${id}-${assunto}.json`);
+  fs.mkdirSync(path.dirname(destino), { recursive: true });
+  escrever(destino, d);
+  const saem = lista.filter((x) => nomes.includes(x.nome)).length;
+  if (saem) {
+    m.frentesLote = lista.filter((x) => !nomes.includes(x.nome));
+    m.at = Date.now();
+    salvar(f, m);
+  }
+  console.log(TXT.dividiu(assunto, destino, saem));
+  console.log(TXT.comoAbrir(d.brief));
+}
+
 // Lições do fim do lote para a ferramenta `suggest_lessons` do Remote Claude. O contrato é fixo:
 // { plugin, pluginVersion, lessons: [{ text 20..600, lang pt|en, kind armadilha|limite-do-app }] (1..5) }.
 // O nome vai sempre como "orquestrador", nas duas edições.
@@ -845,6 +975,7 @@ function codexHook(o) {
     r = rollout(e.transcript_path, st.rollout);
     if (r) st.rollout = { path: r.path, offset: r.offset, tokens: r.tokens, compactacoes: r.compactacoes };
   }
+  if (!m && sessaoComum(id)) st.avisouRegistro = true;
   const notas = notasDoPrompt({ id, prompt: String(e.prompt ?? ''), m, st, r, comum: m ? emComum(id, m) : [], troca: hostTroca() });
   if (m && m.compactacoes !== compactacoesAntes) salvar(arquivo(id), m);
   if (JSON.stringify(st) !== antes) {
@@ -877,6 +1008,8 @@ function main() {
     // Id do lote para o savings@1 (o `at` é regravado a cada passo); registro sem id é de antes dele.
     m.lote = antes.lote ?? (Object.keys(antes).length ? 'legado' : String(Date.now()));
     salvar(f, { v: 2, lang, at: Date.now(), ...m });
+    const c = arquivoComum(path.basename(f, '.json'));
+    if (c && fs.existsSync(c)) fs.unlinkSync(c);
     console.log(TXT.line(m));
     return;
   }
@@ -907,7 +1040,7 @@ function main() {
   }
   if (cmd === 'registro') {
     if (!arquivo(o.session)) return;
-    if (!ativa(o.session)) console.log(TXT.registro(here, SKILL_MD, hostTroca()));
+    if (!ativa(o.session) && !sessaoComum(o.session)) console.log(TXT.registro(here, SKILL_MD, hostTroca()));
     return;
   }
   if (cmd === 'faixa') {
@@ -946,14 +1079,9 @@ function main() {
   }
   if (cmd === 'handoff') return handoff(o);
   if (cmd === 'assumir') return assumir(o);
-  if (cmd === 'fim') {
-    const id = idDaSessao(o);
-    const f = arquivo(id);
-    if (f && fs.existsSync(f)) fs.unlinkSync(f);
-    if (f && fs.existsSync(arquivoDoLote(f))) fs.unlinkSync(arquivoDoLote(f));
-    if (f && fs.existsSync(arquivoCodex(id))) fs.unlinkSync(arquivoCodex(id));
-    return;
-  }
+  if (cmd === 'fim') return fim(idDaSessao(o));
+  if (cmd === 'comum') return comum(o);
+  if (cmd === 'dividir') return dividir(o);
   if (cmd === 'codex') return codex(o);
   throw new Error(TXT.usage);
 }

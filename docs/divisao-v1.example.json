@@ -1,0 +1,13 @@
+{
+  "schema": "orquestrador/divisao@1",
+  "de": "3f1c2b7a-9d4e-4b8a-a1f2-0c9e8d7b6a55",
+  "at": 1765400000000,
+  "lang": "pt",
+  "assunto": "docs-site",
+  "titulo": "Site de documentação",
+  "estadoOrigem": "/home/dono/.claude/orquestrador/lote-2026-12-10/estado.md",
+  "brief": "/home/dono/.claude/orquestrador/lote-2026-12-10/divisao-docs-site.md",
+  "repos": ["dono/site"],
+  "frentes": ["guia-instalacao", "referencia-api"],
+  "prompt": "/orquestrador\n\n# Lote: site de documentação\n\nVeio da divisão do lote 2026-12-10. Pedido do dono (palavras dele): \"separar a documentação do resto\".\n\nFrentes: guia-instalacao, referencia-api."
+}

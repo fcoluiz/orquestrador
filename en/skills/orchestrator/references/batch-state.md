@@ -25,6 +25,9 @@ transcripts.
 ## Queue (fronts waiting for a slot; at most 6 active)
 - <front> · owner's items · topic (to reuse an idle child) · since <date>
 
+## Splits (subjects moved to a new main session; SKILL.md, "Split the batch")
+- <date> <subject> · fronts a, b · brief <path> · opened by the owner: yes/no
+
 ## Metrics (update at the moment of each event)
 - new sessions: 0 · reused children: 0 · subagents instead of a session: 0 · batons: 0
 - PRs merged: 0 · main peak: ~0k
