@@ -12,8 +12,9 @@
   e reabrir o PR costuma disparar. Para ver o que rodou, consultar os check-runs do commit
   (`gh api repos/<r>/commits/<sha>/check-runs`), que mostram runs que a lista de runs omite.
 - **Edição em arquivo CRLF pode falhar em silêncio** (replace não acha o trecho). Conferir o diff.
-- **Branch empilhada:** depois que a base entra, o diff encolhe sozinho; nunca rebase. Conferir
-  `ahead_by` antes do merge.
+- **Branch empilhada:** depois que a base entra, o diff encolhe sozinho só com merge commit; com
+  squash, a filha faz `git merge origin/<prod>` e a conferência é pelo diff contra a produção atual
+  (`merge-ci.md`). Nunca rebase.
 - **Merge em cadeia deixa os seguintes em conflito** (arquivos de rotas/config aditivos). Devolver
   à filha dona com "merge comum da produção, preserve os dois lados".
 - **PR mesclável na abertura entra em conflito minutos depois** quando outro lote mescla no mesmo

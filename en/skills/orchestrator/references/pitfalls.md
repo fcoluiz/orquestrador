@@ -14,8 +14,9 @@
   query the commit's check-runs (`gh api repos/<r>/commits/<sha>/check-runs`), which show runs the
   run list omits.
 - **Edits on CRLF files can fail silently** (the replace doesn't find the snippet). Check the diff.
-- **Stacked branch:** once the base lands, the diff shrinks on its own; never rebase. Check
-  `ahead_by` before the merge.
+- **Stacked branch:** once the base lands, the diff shrinks on its own only with merge commits;
+  with squash, the child runs `git merge origin/<prod>` and the check is the diff against current
+  production (`merge-ci.md`). Never rebase.
 - **Chained merges leave the next ones in conflict** (additive route/config files). Send it back to
   the owning child with "plain merge from production, keep both sides".
 - **A PR mergeable when opened goes into conflict minutes later** when another batch merges into

@@ -44,16 +44,26 @@
   esse SHA (`--match-head-commit <sha40>`); head diferente → não mescla e pede de novo.
 - Antes de mesclar, conferir que o SHA do `--match-head-commit` é o mesmo da última revisão (coluna
   "Revisão"); diferente → "Revisão antes do merge" (nova revisão ou dono, se o teto foi gasto).
-- Ordem pela tabela de dependências do estado. Empilhados só depois da base; antes, conferir que
-  sobraram só os commits próprios (`gh api repos/<r>/compare/<prod>...<branch>` → `ahead_by`).
-- **Com o Remote Claude** (ferramentas `merge_pr`/`repo_lock` presentes): mesclar com
-  `merge_pr pr=<n> sha=<sha40>`, o SHA aprovado no card de merge (o ok do dono fica gravado no
-  server pelo card). Ele pega a trava de merge do repositório, atualiza a branch com a produção por
-  merge, roda o portão e mescla; não usar o `mergeit` nem `gh pr merge` nesse caso.
-- **Sem o RC:** `repo_lock kind=merge` antes do `mergeit` e `repo_unlock` depois, se a ferramenta
-  existir; senão, só o `mergeit`.
+- Ordem pela tabela de dependências do estado. Empilhados só depois da base. Com squash, a
+  empilhada continua contando os commits da base: depois que a base entra, a filha dona faz
+  `git merge origin/<prod>` (nunca rebase) e push, e a conferência é pelo diff contra a produção
+  atual (`gh pr diff <n>` ou `git diff origin/<prod> <branch>`, sem `...`), que deve trazer só a
+  mudança própria. Com merge commit, basta `gh api repos/<r>/compare/<prod>...<branch>` → `ahead_by`.
+  SHA novo depois do ok → "O ok vale para uma lista fechada" acima.
 - Método do repositório: `squash` se permitido, senão `merge`; **nunca rebase** (repositório que só
   aceita rebase → perguntar ao dono). Sempre `--match-head-commit <sha40>`.
+- Três casos, pelas ferramentas presentes:
+  - **`merge_pr`** (Remote Claude com fila de merge): `merge_pr pr=<n> sha=<sha40>`, o SHA aprovado
+    no card de merge (o card grava o ok do dono no server). Ele pega a trava de merge, atualiza a
+    branch com a produção por merge (pode gerar SHA novo), roda o portão e mescla com o método de
+    `repo_settings` (padrão squash); não usar `mergeit` nem `gh pr merge`. Recusou → não contornar:
+    sem portão configurado, levar ao dono (configurar na Publicação); ok não gravado ou SHA novo que
+    não herdou o ok → pedir o ok de novo pelo card com o SHA atual; conflito ou portão vermelho →
+    devolver à filha dona, como abaixo.
+  - **Só `repo_lock`** (RC sem fila de merge): `repo_lock kind=merge`, `mergeit` e `repo_unlock`,
+    tudo **em primeiro plano e no mesmo turno**: a trava cai no fim do turno, então nada de
+    `run_in_background` aqui.
+  - **Nenhuma das duas:** só o `mergeit`.
 - **Nunca `gh pr merge --auto`** para "mesclar quando o CI passar": ele só espera checks
   **obrigatórios**; num repositório sem nenhum, mescla na hora. O plugin recusa o comando. O
   caminho é o `mergeit` abaixo, que espera os checks, para se não houver check verde e confere o
@@ -71,7 +81,7 @@ mergeit(){ R=$1; n=$2; sha=$3; M=${4:-squash}; gh pr checks $n -R $R --watch --i
   gh pr merge $n -R $R --$M --match-head-commit "$sha" || { sleep 10; gh pr merge $n -R $R --$M --match-head-commit "$sha"; } && echo "merged $R#$n"; }
 mergeit <repo> <n> <sha> && mergeit <repo> <m> <sha>
 ```
-- Rodar em `run_in_background` só se a permissão de `gh pr merge` da principal não for pedir
+- Sem `repo_lock`, rodar em `run_in_background` só se a permissão de `gh pr merge` da principal não for pedir
   aprovação (senão o prompt fica sem resposta); na dúvida, rodar o primeiro merge em primeiro plano.
 - `MERGEABLE` vira `UNKNOWN` por alguns segundos depois de cada merge: esperar, não desistir.
 - Falha de rede no `gh` → tentar de novo uma vez.

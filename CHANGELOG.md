@@ -9,7 +9,13 @@
   card; the RC takes the repository's merge lock, runs the gate and merges). Without it,
   `repo_lock kind=merge` before `mergeit` and `repo_unlock` after, when the tool exists. The fixed
   `--merge` becomes the repository's method: `squash` first, never rebase, always
-  `--match-head-commit`; `mergeit` takes it as a 4th argument (default `squash`). `merge-ci.md`.
+  `--match-head-commit`; `mergeit` takes it as a 4th argument (default `squash`). Three cases by
+  the tools present (`merge_pr`; only `repo_lock`, with `mergeit` in the foreground in the same turn,
+  since the lock drops at the turn's end; neither), and what to do when `merge_pr` refuses.
+  `merge-ci.md`.
+- Stacked PRs under squash: once the base lands, the child merges `origin/<prod>` and the check is
+  the diff against current production, not `ahead_by`. `merge-ci.md`, `armadilhas.md`/`pitfalls.md`,
+  `brief-filha.md`/`child-brief.md`.
 - Deploy: `publish_run` already takes the lock; outside it, `repo_lock kind=deploy` before the
   script and `repo_unlock` after. `merge-ci.md`.
 - `--repos`: the warning about another main session stays, but the repository lock is what keeps

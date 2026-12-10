@@ -3,7 +3,7 @@
 `background` (≥80 characters, what the child doesn't know):
 - Workspace, repositories and production branches (from the project's CLAUDE.md).
 - The batch: which front this is, which others run in parallel and which files **not** to touch.
-- Dependencies: "cut your branch from `X` (PR #N), plain merge, never rebase".
+- Dependencies: "cut your branch from `X` (PR #N), plain merge, never rebase; once the base lands, `git merge origin/<prod>`".
 - Project rules that matter here (production read-only, no deploy, no migration in prod etc.).
 
 `prompt`:

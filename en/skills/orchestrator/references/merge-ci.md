@@ -44,16 +44,26 @@
   that SHA (`--match-head-commit <sha40>`); a different head → do not merge, ask again.
 - Before merging, check that the `--match-head-commit` SHA is the one from the last review ("Review"
   column); different → "Review before merge" (a new review, or the owner if the cap is used up).
-- Order from the state's dependency table. Stacked PRs only after the base; before that, check
-  that only their own commits remain (`gh api repos/<r>/compare/<prod>...<branch>` → `ahead_by`).
-- **With Remote Claude** (`merge_pr`/`repo_lock` tools present): merge with
-  `merge_pr pr=<n> sha=<sha40>`, the SHA approved in the merge card (the card records the owner's
-  ok on the server). It takes the repository's merge lock, updates the branch with production by
-  merge, runs the gate and merges; don't use `mergeit` or `gh pr merge` in that case.
-- **Without RC:** `repo_lock kind=merge` before `mergeit` and `repo_unlock` after, if the tool
-  exists; otherwise just `mergeit`.
+- Order from the state's dependency table. Stacked PRs only after the base. With squash, the
+  stacked branch still counts the base's commits: once the base lands, the owning child runs
+  `git merge origin/<prod>` (never rebase) and pushes, and the check is the diff against current
+  production (`gh pr diff <n>` or `git diff origin/<prod> <branch>`, no `...`), which must show only
+  its own change. With merge commits, `gh api repos/<r>/compare/<prod>...<branch>` → `ahead_by` is
+  enough. A new SHA after the ok → "The ok covers a closed list" above.
 - Repository's method: `squash` if allowed, else `merge`; **never rebase** (a repository that only
   accepts rebase → ask the owner). Always `--match-head-commit <sha40>`.
+- Three cases, by the tools present:
+  - **`merge_pr`** (Remote Claude with the merge queue): `merge_pr pr=<n> sha=<sha40>`, the SHA
+    approved in the merge card (the card records the owner's ok on the server). It takes the merge
+    lock, updates the branch with production by merge (may produce a new SHA), runs the gate and
+    merges with the `repo_settings` method (default squash); don't use `mergeit` or `gh pr merge`.
+    Refused → don't work around it: no gate configured → take it to the owner (set it in
+    Publicação); ok not recorded, or a new SHA that didn't inherit the ok → ask for the ok again
+    through the card with the current SHA; conflict or red gate → back to the owning child, as below.
+  - **Only `repo_lock`** (RC without the merge queue): `repo_lock kind=merge`, `mergeit` and
+    `repo_unlock`, all **in the foreground and in the same turn**: the lock drops at the end of the
+    turn, so no `run_in_background` here.
+  - **Neither:** just `mergeit`.
 - **Never `gh pr merge --auto`** to "merge when CI passes": it only waits for **required** checks;
   in a repository with none, it merges at once. The plugin refuses the command. The way is
   `mergeit` below, which waits for the checks, stops without a green check and pins the approved
@@ -71,7 +81,7 @@ mergeit(){ R=$1; n=$2; sha=$3; M=${4:-squash}; gh pr checks $n -R $R --watch --i
   gh pr merge $n -R $R --$M --match-head-commit "$sha" || { sleep 10; gh pr merge $n -R $R --$M --match-head-commit "$sha"; } && echo "merged $R#$n"; }
 mergeit <repo> <n> <sha> && mergeit <repo> <m> <sha>
 ```
-- Run it in `run_in_background` only if the main session's `gh pr merge` permission won't ask for
+- Without `repo_lock`, run it in `run_in_background` only if the main session's `gh pr merge` permission won't ask for
   approval (otherwise the prompt goes unanswered); when in doubt, run the first merge in the
   foreground.
 - `MERGEABLE` turns `UNKNOWN` for a few seconds after each merge: wait, don't give up.
