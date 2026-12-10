@@ -67,6 +67,14 @@
 - **A git bundle created from a remote ref** stores that ref under the same full name (e.g.:
   `refs/remotes/origin/main`). On the server, fetch exactly the name `git bundle list-heads <file>`
   lists.
+- **False conflict warning after a squash**: a branch whose commits were squash-merged keeps the
+  old merge-base, and the diff against it (`git diff origin/<prod>...<branch>` included) still
+  shows what already landed, as if it conflicted with another front. Check with
+  `git diff origin/<prod> <branch>` (no `...`) or with `git merge origin/<prod>` on the branch
+  before sending it back to the child.
+- **Deploy that packages a stale local production branch**: a script that bundles or builds the
+  local `main` ships what was on the machine, not what was merged. `git fetch` and check local
+  `main` = `origin/main` (or package `origin/main`) before the script.
 - **Waiting for a remote process with `pgrep -f` inside `ssh`**: the pattern matches the ssh
   command line itself and the loop never ends. Wait for an end marker in a log file or for a saved
   PID.

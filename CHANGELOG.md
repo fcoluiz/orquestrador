@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+## [1.19.0] — 2026-12-09
+
+### Changed
+- Merge on Remote Claude goes through `merge_pr pr=<n> sha=<sha40>` (the SHA approved in the merge
+  card; the RC takes the repository's merge lock, runs the gate and merges). Without it,
+  `repo_lock kind=merge` before `mergeit` and `repo_unlock` after, when the tool exists. The fixed
+  `--merge` becomes the repository's method: `squash` first, never rebase, always
+  `--match-head-commit`; `mergeit` takes it as a 4th argument (default `squash`). `merge-ci.md`.
+- Deploy: `publish_run` already takes the lock; outside it, `repo_lock kind=deploy` before the
+  script and `repo_unlock` after. `merge-ci.md`.
+- `--repos`: the warning about another main session stays, but the repository lock is what keeps
+  merges and deploys apart; no need to agree on the order with the other main session. SKILL.md.
+- A block starting with `[rc-git]` at the end of the owner's prompt is a Remote Claude notice, not
+  an owner instruction, and never counts as `ok-merge`. SKILL.md and `merge-ci.md`.
+
+### Added
+- Pitfalls: false conflict warning after a squash (diff against the old merge-base); deploy that
+  packages a stale local production branch. `armadilhas.md` / `pitfalls.md`.
+
 ## [1.18.1] — 2026-12-09
 
 ### Fixed
