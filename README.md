@@ -222,7 +222,8 @@ exemplo, para não sugerir sessão nova por contexto a ela, que compacta):
 
 Os outros campos do arquivo são internos e podem mudar. Para ler o lote (frentes, decisões, oks de
 merge, métricas), o contrato versionado é `orquestrador/lote@1`, em
-[`docs/lote-v1.md`](docs/lote-v1.md), junto com a linha de aprovação `ok-merge`.
+[`docs/lote-v1.md`](docs/lote-v1.md), junto com a linha de aprovação `ok-merge`. A divisão de um lote
+numa principal nova (`orquestrador/divisao@1`) está em [`docs/divisao-v1.md`](docs/divisao-v1.md).
 
 ## Limitações
 

@@ -232,7 +232,8 @@ example, so as not to suggest a new session because of context to it, since it c
 
 The file's other fields are internal and may change. To read the batch (fronts, decisions, merge
 oks, metrics), the versioned contract is `orquestrador/lote@1`, in
-[`docs/lote-v1.md`](docs/lote-v1.md) (Portuguese), together with the `ok-merge` approval line.
+[`docs/lote-v1.md`](docs/lote-v1.md) (Portuguese), together with the `ok-merge` approval line. Splitting
+a batch into a new main session (`orquestrador/divisao@1`) is in [`docs/divisao-v1.md`](docs/divisao-v1.md) (Portuguese).
 
 ## Limitations
 

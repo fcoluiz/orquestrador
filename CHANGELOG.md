@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### Added
+- Triage at batch start: with fewer than 3 independent fronts (or a short, single-subject request)
+  the main session opens no children and asks with a card whether to continue as a plain session
+  (recommended) or orchestrate anyway. New `metricas.mjs comum`: ends the batch and silences the
+  forgotten-registration notice (band and Codex hook) for 7 days; a later `gravar` clears it.
+  SKILL.md.
+- At most 5 unrelated subjects per main session. Past that, the main session proposes by card
+  moving the rest to a new main session that the owner opens (a session opened by the main session
+  would be its child, and the host refuses session creation from children of a main session). New
+  `metricas.mjs dividir` writes `orquestrador/divisao@1` (`docs/divisao-v1.md`) with the prompt
+  for a host button and removes the moved queued fronts from lote@1. SKILL.md ("Dividir o lote" /
+  "Split the batch"), `estado-do-lote.md`/`batch-state.md` (Splits), `limites-do-app.md`/`app-limits.md`.
+
 ## [1.19.0] — 2026-12-09
 
 ### Changed
