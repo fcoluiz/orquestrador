@@ -203,7 +203,7 @@ fronts that have not opened a session yet move to another main session.
 
    Leave out the skill's rules: the new main session reads the skill. Then run
    `node "<skill folder>/scripts/metricas.mjs" dividir --assunto=<slug> --titulo="<title>"
-   --frentes=a,b --brief=<file>`, with `--repos=` if they differ from the batch. The script writes
+   --frentes=a,b --brief=<file>`, with `--repos=` if they differ from the batch (the brief is a `.md` in the state folder; the fronts are already in the batch Queue). The script writes
    `orquestrador/divisao@1` (the plugin's `docs/divisao-v1.md`), which a host can read, and removes
    those fronts from lote@1. In the state: remove the fronts from the Queue, record the owner's
    answer under "Owner's decisions" and add a line under "Splits".

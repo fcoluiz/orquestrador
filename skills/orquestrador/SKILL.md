@@ -196,7 +196,7 @@ mudam de principal frentes que ainda não abriram sessão.
 
    As regras da skill ficam de fora: a principal nova lê a skill. Depois rodar
    `node "<pasta da skill>/scripts/metricas.mjs" dividir --assunto=<slug> --titulo="<título>"
-   --frentes=a,b --brief=<arquivo>`, com `--repos=` se diferirem do lote. O script grava
+   --frentes=a,b --brief=<arquivo>`, com `--repos=` se diferirem do lote (o brief é um `.md` na pasta do estado; as frentes já estão na Fila do lote). O script grava
    `orquestrador/divisao@1` (`docs/divisao-v1.md` do plugin), que um host pode ler, e tira essas
    frentes do lote@1. No estado: tirar as frentes da Fila, anotar a resposta do dono em "Decisões
    do dono" e uma linha em "Divisões".

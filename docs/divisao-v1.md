@@ -30,7 +30,7 @@ ignora campo que não conhece. O formato é validado por `validarDivisao` em
 | `assunto` | string | slug `[a-z0-9-]`, até 40, começa por letra ou dígito |
 | `titulo` | string | 1–80 caracteres; título sugerido para a sessão nova |
 | `estadoOrigem` | string | caminho do estado do lote de origem (`""` se não informado) |
-| `brief` | string | caminho absoluto do brief em markdown (na pasta de notas do lote de origem) |
+| `brief` | string | caminho real (symlink resolvido) do brief `.md`; o script recusa brief fora da pasta do estado do lote de origem |
 | `repos` | string[] | `owner/repo` em minúsculas (até 20); padrão: os `--repos` da origem |
 | `frentes` | string[] | 1–20 nomes de frente (até 60) que passam para a principal nova |
 | `prompt` | string | primeira mensagem da sessão nova: `/orquestrador` (`/orchestrator` em `en`), uma linha em branco e o brief |

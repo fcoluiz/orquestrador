@@ -71,6 +71,11 @@ test('prompt sem registro: lembra o gravar no segundo turno depois de chamar a s
   assert.equal(notas.length, 1);
   assert.match(notas[0], /gravar --estado=/);
   assert.deepEqual(notasDoPrompt({ prompt: 'segue', st }), []);
+  // Chamar a skill de novo (depois de um aviso ou de um `comum`) recomeça a contagem.
+  st.avisouRegistro = true;
+  assert.deepEqual(notasDoPrompt({ prompt: '$orquestrador outro lote', st }), []);
+  assert.deepEqual(notasDoPrompt({ prompt: 'segue', st }), []);
+  assert.equal(notasDoPrompt({ prompt: 'segue', st }).length, 1);
 });
 
 test('prompt da principal: lembrete de decisão, outro lote uma vez, aviso de contexto e caminhos após compactar', () => {

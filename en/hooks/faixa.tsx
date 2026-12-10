@@ -17,7 +17,9 @@
 //
 // Esquecimento do registro: se a skill foi chamada nesta sessão e, ao fim do segundo turno, a
 // sessão ainda não é uma principal registrada, a principal recebe uma vez, junto com a próxima
-// mensagem do dono, o comando `gravar` exato (`metricas.mjs registro`).
+// mensagem do dono, o comando `gravar` exato (`metricas.mjs registro`). A checagem roda uma vez por
+// chamada da skill: sessão comum (`metricas.mjs comum`) não paga um `node` a cada turno, e chamar a
+// skill de novo recomeça a contagem (a marca de comum anterior à chamada cai).
 import type { EngineInterface, Register } from 'claude-code'
 
 const SCRIPT = 'skills/orchestrator/scripts/metricas.mjs'
@@ -46,7 +48,8 @@ let chamada = false // a skill do orquestrador foi chamada nesta sessão
 let registrou = false // a sessão já foi vista como principal registrada: não há o que lembrar
 let turnos = 0 // turnos da principal terminados desde a chamada, enquanto sem registro
 let registro = '' // aviso de registro esquecido, à espera da próxima mensagem do dono
-let avisouRegistro = false
+let avisouRegistro = false // aviso entregue ou checagem feita sem nada a avisar, nesta chamada
+let chamadaEm = 0 // quando a skill foi chamada por último (ms), para a marca de comum anterior cair
 
 const TURNOS_SEM_REGISTRO = 2
 const SKILL = /(^|:)(orquestrador|orchestrator)$/
@@ -64,7 +67,14 @@ export const register: Register = on => {
   // repassar a resposta "D3: …" digitada, decisão perguntada que ficou na fila no turno anterior e
   // outro lote no mesmo repositório (só quando o aviso muda, para não repetir a cada mensagem).
   on('skill.prompt', ($, e, next) => {
-    if (!e.agentId && SKILL.test(e.skill)) chamada = true
+    if (!e.agentId && SKILL.test(e.skill)) {
+      chamada = true
+      chamadaEm = Date.now()
+      registrou = false
+      turnos = 0
+      registro = ''
+      avisouRegistro = false
+    }
     return next(e)
   })
 
@@ -144,8 +154,9 @@ async function atualizar($: EngineInterface) {
     registrou = true
     registro = ''
   } else if (chamada && !registrou && !avisouRegistro && !registro && ++turnos >= TURNOS_SEM_REGISTRO) {
-    const r = await rodar($, ['registro', `--session=${sid}`])
+    const r = await rodar($, ['registro', `--session=${sid}`, `--desde=${chamadaEm}`])
     registro = r.exitCode === 0 ? r.stdout.trim() : ''
+    if (!registro) avisouRegistro = true
   }
   if (novo?.compactarEm) await talvezCompactar($, sid, novo)
 }

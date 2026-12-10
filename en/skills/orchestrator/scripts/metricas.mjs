@@ -21,10 +21,10 @@
 //   node metricas.mjs faixa --session=<id>
 //     Usado pela faixa acima do prompt (hooks/faixa.tsx): imprime o JSON da faixa e da
 //     compactação automática, ou nada quando a sessão não é uma principal com lote ativo.
-//   node metricas.mjs registro --session=<id>
+//   node metricas.mjs registro --session=<id> [--desde=<ms da chamada da skill>]
 //     Usado pela faixa quando a skill foi chamada e a sessão segue sem registro: imprime o aviso
 //     com o comando `gravar` exato (caminhos deste script e do SKILL.md), ou nada quando a
-//     sessão já é uma principal com lote ativo.
+//     sessão já é uma principal com lote ativo ou comum (marca de `comum` posterior a --desde).
 //   node metricas.mjs compactou --session=<id>
 //     A faixa registra que compactou a principal.
 //   node metricas.mjs instrucoes
@@ -151,6 +151,9 @@ const TXT = {
     comum: 'sessão comum: sem lote, sem faixa e sem aviso de registro',
     briefLer: (f) => `--brief: não consegui ler ${f}`,
     frenteViva: (n, e) => `frente ${n} está ${e}: só frente na fila muda de principal`,
+    frenteFora: (n) => `frente ${n} não está no lote desta principal: registre-a antes com frente --estado=fila`,
+    briefFora: (f) => `--brief: ${f} precisa ser um .md dentro da pasta do estado do lote`,
+    briefSemEstado: '--brief: a principal não tem estado do lote legível (rode gravar --estado=...)',
     dividiu: (a, f, n) => `divisão ${a} gravada em ${f} (${n} frentes saíram deste lote)`,
     comoAbrir: (b) => `Para o dono: abra uma sessão nova no mesmo projeto (sem pai, não pela principal) e cole o conteúdo de ${b}. A sessão nova vira a principal do assunto.`,
   },
@@ -205,6 +208,9 @@ const TXT = {
     comum: 'plain session: no batch, no band and no registration notice',
     briefLer: (f) => `--brief: could not read ${f}`,
     frenteViva: (n, e) => `front ${n} is ${e}: only a queued front moves to another main session`,
+    frenteFora: (n) => `front ${n} is not in this main session's batch: register it first with frente --estado=fila`,
+    briefFora: (f) => `--brief: ${f} must be a .md inside the batch state folder`,
+    briefSemEstado: '--brief: the main session has no readable batch state (run gravar --estado=...)',
     dividiu: (a, f, n) => `split ${a} written to ${f} (${n} fronts left this batch)`,
     comoAbrir: (b) => `For the owner: open a new session in the same project (no parent, not through the main session) and paste the contents of ${b}. The new session becomes the main session for that subject.`,
   },
@@ -601,9 +607,15 @@ function arquivoComum(id) {
   return arquivo(id) && path.join(path.dirname(dir()), 'comuns', `${id}.json`);
 }
 
-export function sessaoComum(id) {
+// `desde`: quando a skill foi chamada de novo. A marca anterior a isso cai: o dono pediu o
+// orquestrador outra vez e o aviso de registro esquecido volta a valer.
+export function sessaoComum(id, desde = 0) {
   const c = arquivoComum(id);
   const m = c && ler(c);
+  if (m && desde && !(m.at >= desde)) {
+    fs.rmSync(c, { force: true });
+    return false;
+  }
   return !!m && Date.now() - m.at < VALIDADE_MS;
 }
 
@@ -654,18 +666,41 @@ export function validarDivisao(d) {
   return e;
 }
 
+// O brief da divisão fica na pasta de notas do lote (a do estado) e é .md: caminho real (symlink
+// resolvido) com prefixo dessa pasta, para o prompt da principal nova não ler arquivo arbitrário.
+function briefNaPasta(brief, estado) {
+  if (!estado) throw new Error(TXT.briefSemEstado);
+  if (!/.md$/i.test(brief)) throw new Error(TXT.briefFora(brief));
+  let pasta;
+  let real;
+  try {
+    pasta = fs.realpathSync(path.dirname(path.resolve(estado)));
+  } catch {
+    throw new Error(TXT.briefSemEstado);
+  }
+  try {
+    real = fs.realpathSync(path.resolve(brief));
+  } catch {
+    throw new Error(TXT.briefLer(brief));
+  }
+  const rel = path.relative(pasta, real);
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel) || !/.md$/i.test(real)) throw new Error(TXT.briefFora(brief));
+  return real;
+}
+
 function dividir(o) {
   const f = sessaoAtual(o);
-  const m = ler(f);
-  if (!m) throw new Error(TXT.semRegistro);
   const id = path.basename(f, '.json');
+  const m = ativa(id);
+  if (!m) throw new Error(TXT.semRegistro);
   const assunto = texto(o, 'assunto', 40, true);
   if (!ASSUNTO.test(assunto)) throw new Error(TXT.bad('assunto', assunto));
   const brief = caminho(o, 'brief', '');
   if (!brief) throw new Error(TXT.vazio('--brief'));
+  const real = briefNaPasta(brief, m.estado);
   let corpo;
   try {
-    corpo = fs.readFileSync(brief, 'utf8').trim();
+    corpo = fs.readFileSync(real, 'utf8').trim();
   } catch {
     throw new Error(TXT.briefLer(brief));
   }
@@ -675,7 +710,8 @@ function dividir(o) {
   const lista = m.frentesLote || [];
   for (const n of nomes) {
     const fr = lista.find((x) => x.nome === n);
-    if (fr && fr.estado !== 'fila') throw new Error(TXT.frenteViva(n, fr.estado));
+    if (!fr) throw new Error(TXT.frenteFora(n));
+    if (fr.estado !== 'fila') throw new Error(TXT.frenteViva(n, fr.estado));
   }
   const d = {
     schema: DIVISAO_SCHEMA,
@@ -685,7 +721,7 @@ function dividir(o) {
     assunto,
     titulo: texto(o, 'titulo', 80, true),
     estadoOrigem: m.estado || '',
-    brief: path.resolve(brief),
+    brief: real,
     repos: o.repos !== undefined ? listaRepos(o.repos) : m.repos || [],
     frentes: nomes,
     prompt: `${comandoDaSkill(lang)}\n\n${corpo}`,
@@ -900,8 +936,12 @@ export function rollout(caminhoDoRollout, prev, maxLeitura = MAX_LEITURA) {
 export function notasDoPrompt({ id, prompt, m, st, r, comum = [], troca = false }) {
   const notas = [];
   if (!m) {
-    if (st.chamada === undefined) {
-      if (SKILL_CODEX.test(prompt)) st.chamada = 0;
+    if (SKILL_CODEX.test(prompt)) {
+      // Skill chamada (de novo): recomeça a contagem, mesmo depois de um aviso ou de um `comum`.
+      st.chamada = 0;
+      st.avisouRegistro = false;
+    } else if (st.chamada === undefined) {
+      // fora do orquestrador
     } else if (!st.avisouRegistro && ++st.chamada >= TURNOS_SEM_REGISTRO) {
       st.avisouRegistro = true;
       notas.push(TXT.registro(here, SKILL_MD, troca));
@@ -975,7 +1015,8 @@ function codexHook(o) {
     r = rollout(e.transcript_path, st.rollout);
     if (r) st.rollout = { path: r.path, offset: r.offset, tokens: r.tokens, compactacoes: r.compactacoes };
   }
-  if (!m && sessaoComum(id)) st.avisouRegistro = true;
+  const chamou = SKILL_CODEX.test(String(e.prompt ?? ''));
+  if (!m && sessaoComum(id, chamou ? Date.now() : 0)) st.avisouRegistro = true;
   const notas = notasDoPrompt({ id, prompt: String(e.prompt ?? ''), m, st, r, comum: m ? emComum(id, m) : [], troca: hostTroca() });
   if (m && m.compactacoes !== compactacoesAntes) salvar(arquivo(id), m);
   if (JSON.stringify(st) !== antes) {
@@ -1040,7 +1081,8 @@ function main() {
   }
   if (cmd === 'registro') {
     if (!arquivo(o.session)) return;
-    if (!ativa(o.session) && !sessaoComum(o.session)) console.log(TXT.registro(here, SKILL_MD, hostTroca()));
+    const desde = /^\d{1,15}$/.test(o.desde ?? '') ? Number(o.desde) : 0;
+    if (!ativa(o.session) && !sessaoComum(o.session, desde)) console.log(TXT.registro(here, SKILL_MD, hostTroca()));
     return;
   }
   if (cmd === 'faixa') {

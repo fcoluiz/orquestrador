@@ -60,22 +60,29 @@ test('comum: apaga o lote e cala o aviso de registro; gravar desfaz a marca', ()
 test('dividir: grava divisao@1, tira do lote só as frentes da fila e recusa frente viva', () => {
   const m = maquina();
   try {
-    assert.equal(m.run('gravar', '--estado=E', '--repos=fcoluiz/orquestrador').status, 0);
+    const notas = path.join(m.config, 'notas');
+    fs.mkdirSync(notas);
+    assert.equal(m.run('gravar', `--estado=${path.join(notas, 'estado.md')}`, '--repos=fcoluiz/orquestrador').status, 0);
     assert.equal(m.run('frente', '--nome=viva', '--estado=ativa').status, 0);
     assert.equal(m.run('frente', '--nome=espera', '--estado=fila').status, 0);
-    const brief = path.join(m.config, 'divisao-docs.md');
+    const brief = path.join(notas, 'divisao-docs.md');
     fs.writeFileSync(brief, '# Lote docs\n\nPedido do dono: "separar a documentação".\n');
 
     const viva = m.run('dividir', '--assunto=docs', '--titulo=Docs', '--frentes=viva', `--brief=${brief}`);
     assert.equal(viva.status, 1);
     assert.match(viva.stderr, /viva/);
 
-    const ok = m.run('dividir', '--assunto=docs', '--titulo=Documentação', '--frentes=espera,nova', `--brief=${brief}`);
+    const fora = m.run('dividir', '--assunto=docs', '--titulo=Docs', '--frentes=espera,nova', `--brief=${brief}`);
+    assert.equal(fora.status, 1);
+    assert.match(fora.stderr, /nova/);
+
+    const ok = m.run('dividir', '--assunto=docs', '--titulo=Documentação', '--frentes=espera', `--brief=${brief}`);
     assert.equal(ok.status, 0, ok.stderr);
     const d = m.ler(m.orq('divisoes', 'principal-a-docs.json'));
     assert.deepEqual(validarDivisao(d), []);
     assert.equal(d.de, 'principal-a');
-    assert.deepEqual(d.frentes, ['espera', 'nova']);
+    assert.deepEqual(d.frentes, ['espera']);
+    assert.equal(d.brief, fs.realpathSync(brief));
     assert.deepEqual(d.repos, ['fcoluiz/orquestrador']);
     assert.ok(d.prompt.startsWith('/orquestrador\n\n# Lote docs'));
     const nomes = m.ler(m.orq('lotes', 'principal-a.json')).frentes.map((x) => x.nome);
@@ -94,6 +101,61 @@ test('dividir: sem registro de principal é recusado', () => {
   try {
     const r = m.run('dividir', '--assunto=x', '--titulo=x', '--frentes=a', '--brief=b.md');
     assert.equal(r.status, 1);
+  } finally {
+    m.fim();
+  }
+});
+
+test('dividir: --brief só .md dentro da pasta do estado do lote', () => {
+  const m = maquina();
+  try {
+    const notas = path.join(m.config, 'notas');
+    fs.mkdirSync(notas);
+    assert.equal(m.run('gravar', `--estado=${path.join(notas, 'estado.md')}`).status, 0);
+    assert.equal(m.run('frente', '--nome=espera', '--estado=fila').status, 0);
+    const vizinho = path.join(m.config, 'fora.md');
+    fs.writeFileSync(vizinho, '# fora\n');
+    fs.writeFileSync(path.join(notas, 'brief.txt'), 'texto\n');
+    for (const b of [vizinho, path.join(notas, '..', 'fora.md'), path.join(notas, 'brief.txt')]) {
+      const r = m.run('dividir', '--assunto=x', '--titulo=x', '--frentes=espera', `--brief=${b}`);
+      assert.equal(r.status, 1, b);
+      assert.match(r.stderr, /pasta do estado/, b);
+    }
+    assert.equal(fs.existsSync(m.orq('divisoes')), false);
+  } finally {
+    m.fim();
+  }
+});
+
+test('dividir: registro vencido (mais de 7 dias) é recusado', () => {
+  const m = maquina();
+  try {
+    const notas = path.join(m.config, 'notas');
+    fs.mkdirSync(notas);
+    assert.equal(m.run('gravar', `--estado=${path.join(notas, 'estado.md')}`).status, 0);
+    assert.equal(m.run('frente', '--nome=espera', '--estado=fila').status, 0);
+    const brief = path.join(notas, 'b.md');
+    fs.writeFileSync(brief, '# b\n');
+    const reg = m.orq('sessoes', 'principal-a.json');
+    fs.writeFileSync(reg, JSON.stringify({ ...m.ler(reg), at: Date.now() - 8 * 86400000 }));
+    const r = m.run('dividir', '--assunto=x', '--titulo=x', '--frentes=espera', `--brief=${brief}`);
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /gravar/);
+  } finally {
+    m.fim();
+  }
+});
+
+test('comum: a marca cai quando a skill é chamada de novo (registro --desde posterior)', () => {
+  const m = maquina();
+  try {
+    assert.equal(m.run('comum').status, 0);
+    const antes = Date.now() - 60000;
+    assert.equal(m.run('registro', '--session=principal-a', `--desde=${antes}`).stdout, '');
+    assert.ok(fs.existsSync(m.orq('comuns', 'principal-a.json')));
+    const depois = Date.now() + 1000;
+    assert.match(m.run('registro', '--session=principal-a', `--desde=${depois}`).stdout, /gravar/);
+    assert.equal(fs.existsSync(m.orq('comuns', 'principal-a.json')), false);
   } finally {
     m.fim();
   }
