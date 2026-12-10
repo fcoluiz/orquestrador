@@ -8,7 +8,8 @@
   children to compare against plain production before saying "not a regression".
 - **CI that doesn't start on a PR**: first check whether the PR is in conflict with the production
   branch; with no merge ref the `pull_request` event doesn't run, and it looks like a service
-  outage. If it really is a provider incident, reopening the PR or pushing an empty commit doesn't
+  outage. If it really is a provider incident (check its status page before asking a child to
+  rerun CI; with the service degraded, the attempts create no runs), reopening the PR or pushing an empty commit doesn't
   help: wait for the incident to end. With no conflict and no incident, GitHub sometimes just
   doesn't trigger on the push: closing and reopening the PR usually triggers it. To see what ran,
   query the commit's check-runs (`gh api repos/<r>/commits/<sha>/check-runs`), which show runs the
@@ -20,15 +21,17 @@
   the owning child with "plain merge from production, keep both sides".
 - **A PR mergeable when opened goes into conflict minutes later** when another batch merges into
   the same repository. Check `mergeable` again right before the review and right before the merge.
-- **Merge method refused**: some repositories don't accept merge commits, only squash or rebase.
-  Before the first merge in a repository, check the allowed methods
+- **Merge method refused**: some repositories don't accept merge commits, only squash or rebase,
+  and the batch merge stops halfway down the list. Before the first merge in a repository, check the allowed methods
   (`gh repo view <r> --json mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed`).
 - **Without the git provider's CLI** (`gh`) installed and authenticated, children push but don't
   open the PR, and the batch stalls waiting for the owner. Check it (`gh auth status`) before
   planning PRs.
-- **Analysis on a stale checkout**: before analyzing or opening fronts, check whether the local
-  checkout is behind production (`git fetch origin && git status -sb`). An analysis done on an old
-  tree cites files that already exist as missing.
+- **Analysis or fronts on a stale checkout**: before analyzing or opening fronts, check whether the
+  local checkout is behind production (`git fetch origin && git status -sb`). An analysis done on an
+  old tree cites files that already exist as missing; children cut from an old local base all start
+  from the wrong point, with conflicts in every PR and tests run against old code. Update the local
+  base or cut from `origin/<base>`.
 - **The owner's hypothesis may not hold** (e.g.: "it's hard-coded text" and it was the LLM of two
   bots). The brief asks for a diagnosis with evidence before fixing.
 - **Owner rules that change volume** (limits, reminders): the child simulates with real data
@@ -45,7 +48,9 @@
 - **`gh pr merge --auto` merged at once**: with no required check in the repository, "when CI
   passes" waits for nothing. Use `mergeit` from `merge-ci.md`.
 - **Deploy with stale instructions**: another orchestrator deployed in the middle. Compare the
-  version on the server with the branch tip and the state right before each deploy.
+  version on the server with the branch tip and the state right before each deploy. If the server
+  already runs a commit that contains your merge (another batch deployed), don't deploy again: it
+  would only restart the services for nothing.
 - **A brief doesn't anticipate authorization.** "The owner already authorized X" only goes into a
   brief with the owner's words already recorded under "Owner decisions" in the state.
 - **Chain deploy commands with `&&`, never `;`.** With `;`, the next step runs even when the
@@ -66,7 +71,9 @@
   owner's session. Check it in the review.
 - **A git bundle created from a remote ref** stores that ref under the same full name (e.g.:
   `refs/remotes/origin/main`). On the server, fetch exactly the name `git bundle list-heads <file>`
-  lists.
+  lists. If the server's remote-tracking ref was left on a hotfix outside the current history, the
+  fetch into that ref is refused: fetch into `FETCH_HEAD` and move the branch with
+  `git merge --ff-only FETCH_HEAD`, without forcing the ref.
 - **Waiting for a remote process with `pgrep -f` inside `ssh`**: the pattern matches the ssh
   command line itself and the loop never ends. Wait for an end marker in a log file or for a saved
   PID.
@@ -97,11 +104,13 @@
   (`nohup … > <log> 2>&1 &` or a service, logging to a file) and have the session only follow the
   log (`tail`/`grep` of the end).
 - **Skipping the pre-merge review "because the PR is small"**: the independent reviewer found a
-  real serious defect in about half the PRs, including a development secret outside `.gitignore`.
-  Review them all.
+  real serious defect in about half the PRs, including a development secret outside `.gitignore`,
+  and on a one-line PR (UI state) it found, over two rounds, cases where the active row vanished
+  while navigating. Review them all.
 - **Concurrency code** (failover, lease, epoch): each round of fixes brought a new serious failure,
   seen only by the independent reviewer after CI was green. Repeat the short review after every
-  fix, not only on the first version.
+  fix, not only on the first version. It also applies outside concurrency when the fix for a
+  serious finding changes the response flow: it can reopen the same defect through another path.
 - **A "minor" reviewer finding that breaks the owner's words**: classify minor findings against
   the owner's explicit requirements; a minor technical detail that contradicts one of them is fixed
   before the merge.
@@ -186,3 +195,32 @@
   memory: made-up numbers distort the estimated savings.
 - **`git fetch origin <short sha>`** fails with "couldn't find remote ref". To prepare a clean tree
   at a commit, fetch the full ref or the 40-character SHA.
+- **Reusing an idle child without adding the new task**: a child near 110k that gets a ~30k task
+  is cut right as it delivers, and the continuation pays the floor just to open the PR. Add its
+  current context to the task's estimated size before reusing it.
+- **A small, already diagnosed fix in a new session** pays the fixed context floor for nothing. A
+  subagent in an isolated copy of the repository (worktree) is cheaper.
+- **Development machine low on memory**: instead of insisting on installing and running the heavy
+  suites locally, open the PR as a draft and use the remote CI.
+- **Green CI on the PR doesn't guarantee production**: the PR's CI ran against an earlier
+  production, and the combination with other merges can fail. After each merge, also follow the
+  production branch's CI.
+- **Auto-updating a CLI on Windows**: replacing the executable while it is in use leaves the package
+  broken halfway. First check whether any of its processes is open, including system services.
+- **A multi-item operation that writes local files**: the review found writes made before the
+  checks that could refuse the whole operation, and the error return lost the backup notice. The
+  brief asks: decide everything first, write only after the last check.
+- **An ambiguous prohibition in the brief** ("don't rewrite the file" or "don't touch the
+  reservation"?) cost a round of questions from the child. Every prohibition says which object it
+  applies to.
+- **Orphan test process after a cut**: a session cut by a limit can leave a coverage test process
+  alive holding the report folder, and the next run fails at once. Before running again, find and
+  end the process for that folder.
+- **A test that compares real wall-clock time with a margin of a few milliseconds** fails on a
+  loaded machine. The brief asks for a fake clock and an exact value, not a tolerance.
+- **Broad documentation update at the end of a batch**: after many PRs it doesn't fit in a
+  turn-limited subagent (it stops without delivering); use its own session or split by area. Before
+  delegating, check whether another session or batch is already editing the same files, or the PRs
+  conflict and the work is repeated.
+- **Context maps in `.gitignore`** don't go into a PR. Update them in the main checkout, already up
+  to date with production, because the review record uses that checkout's code.
