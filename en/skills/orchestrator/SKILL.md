@@ -237,7 +237,7 @@ peak 450k), and the bulk came from `git`/`gh` output and repeated archiving, not
 - Checks that need heavy reading (large diff, long CI log, sweeping several PRs) → a **subagent**
   that returns only the conclusion; the main session doesn't open the material.
 - Long waits (CI, chained merges) in `Bash` with `run_in_background`, printing only the final line
-  of each item.
+  of each item, except under `repo_lock` (see `merge-ci.md`).
 - Archive **in bulk**: at the end of the round, all finished sessions in a single message (parallel
   calls), not one per turn.
 - One message per front per round; don't ask "done yet?".

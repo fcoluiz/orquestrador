@@ -44,6 +44,10 @@
   that SHA (`--match-head-commit <sha40>`); a different head → do not merge, ask again.
 - Before merging, check that the `--match-head-commit` SHA is the one from the last review ("Review"
   column); different → "Review before merge" (a new review, or the owner if the cap is used up).
+  Exception: a `git merge origin/<prod>` that only brought in production (no change of the child's
+  own) needs no new review; the main session checks with `git diff <reviewed sha> <new sha>` that
+  the diff came only from production and records the new SHA in the closed list. Own change → a
+  short review.
 - Order from the state's dependency table. Stacked PRs only after the base. With squash, the
   stacked branch still counts the base's commits: once the base lands, the owning child runs
   `git merge origin/<prod>` (never rebase) and pushes, and the check is the diff against current

@@ -44,6 +44,9 @@
   esse SHA (`--match-head-commit <sha40>`); head diferente → não mescla e pede de novo.
 - Antes de mesclar, conferir que o SHA do `--match-head-commit` é o mesmo da última revisão (coluna
   "Revisão"); diferente → "Revisão antes do merge" (nova revisão ou dono, se o teto foi gasto).
+  Exceção: um `git merge origin/<prod>` que só trouxe a produção (sem mudança própria da filha) não
+  pede revisão nova; a principal confere com `git diff <sha revisado> <sha novo>` que o diff veio só
+  da produção e grava o SHA novo na lista fechada. Houve mudança própria → revisão curta.
 - Ordem pela tabela de dependências do estado. Empilhados só depois da base. Com squash, a
   empilhada continua contando os commits da base: depois que a base entra, a filha dona faz
   `git merge origin/<prod>` (nunca rebase) e push, e a conferência é pelo diff contra a produção

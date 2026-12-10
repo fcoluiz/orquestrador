@@ -228,7 +228,7 @@ saídas de `git`/`gh` e arquivamentos repetidos, não de decisões.
 - Conferências que exigem ler muito (diff grande, log de CI longo, varrer vários PRs) → **subagente**
   que devolve só a conclusão; a principal não abre o material.
 - Esperas longas (CI, merges em cadeia) em `Bash` com `run_in_background`, imprimindo só a linha
-  final de cada item.
+  final de cada item, exceto sob `repo_lock` (ver `merge-ci.md`).
 - Arquivar **em lote**: no fim da rodada, todas as sessões encerradas numa mesma mensagem (chamadas
   em paralelo), não uma por turno.
 - Uma mensagem por frente por rodada; não perguntar "terminou?".
