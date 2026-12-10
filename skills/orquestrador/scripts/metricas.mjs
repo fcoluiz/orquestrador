@@ -670,7 +670,7 @@ export function validarDivisao(d) {
 // resolvido) com prefixo dessa pasta, para o prompt da principal nova não ler arquivo arbitrário.
 function briefNaPasta(brief, estado) {
   if (!estado) throw new Error(TXT.briefSemEstado);
-  if (!/.md$/i.test(brief)) throw new Error(TXT.briefFora(brief));
+  if (!/\.md$/i.test(brief)) throw new Error(TXT.briefFora(brief));
   let pasta;
   let real;
   try {
@@ -684,7 +684,7 @@ function briefNaPasta(brief, estado) {
     throw new Error(TXT.briefLer(brief));
   }
   const rel = path.relative(pasta, real);
-  if (!rel || rel.startsWith('..') || path.isAbsolute(rel) || !/.md$/i.test(real)) throw new Error(TXT.briefFora(brief));
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel) || !/\.md$/i.test(real)) throw new Error(TXT.briefFora(brief));
   return real;
 }
 

@@ -127,6 +127,38 @@ test('dividir: --brief só .md dentro da pasta do estado do lote', () => {
   }
 });
 
+test('dividir: --brief por symlink que sai da pasta do lote é recusado', (t) => {
+  const m = maquina();
+  try {
+    const notas = path.join(m.config, 'notas');
+    fs.mkdirSync(notas);
+    assert.equal(m.run('gravar', `--estado=${path.join(notas, 'estado.md')}`).status, 0);
+    assert.equal(m.run('frente', '--nome=espera', '--estado=fila').status, 0);
+    const fora = path.join(m.config, 'fora');
+    fs.mkdirSync(fora);
+    fs.writeFileSync(path.join(fora, 'segredo.md'), '# fora\n');
+    let link = path.join(notas, 'brief.md');
+    try {
+      fs.symlinkSync(path.join(fora, 'segredo.md'), link, 'file');
+    } catch {
+      // Windows sem privilégio de symlink: uma junction de pasta (não pede admin) sai do mesmo jeito.
+      try {
+        fs.symlinkSync(fora, path.join(notas, 'sub'), 'junction');
+        link = path.join(notas, 'sub', 'segredo.md');
+      } catch {
+        t.skip('o sistema não deixa criar symlink');
+        return;
+      }
+    }
+    const r = m.run('dividir', '--assunto=x', '--titulo=x', '--frentes=espera', `--brief=${link}`);
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /pasta do estado/);
+    assert.equal(fs.existsSync(m.orq('divisoes')), false);
+  } finally {
+    m.fim();
+  }
+});
+
 test('dividir: registro vencido (mais de 7 dias) é recusado', () => {
   const m = maquina();
   try {
