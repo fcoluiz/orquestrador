@@ -12,8 +12,9 @@
   e reabrir o PR costuma disparar. Para ver o que rodou, consultar os check-runs do commit
   (`gh api repos/<r>/commits/<sha>/check-runs`), que mostram runs que a lista de runs omite.
 - **Edição em arquivo CRLF pode falhar em silêncio** (replace não acha o trecho). Conferir o diff.
-- **Branch empilhada:** depois que a base entra, o diff encolhe sozinho; nunca rebase. Conferir
-  `ahead_by` antes do merge.
+- **Branch empilhada:** depois que a base entra, o diff encolhe sozinho só com merge commit; com
+  squash, a filha faz `git merge origin/<prod>` e a conferência é pelo diff contra a produção atual
+  (`merge-ci.md`). Nunca rebase.
 - **Merge em cadeia deixa os seguintes em conflito** (arquivos de rotas/config aditivos). Devolver
   à filha dona com "merge comum da produção, preserve os dois lados".
 - **PR mesclável na abertura entra em conflito minutos depois** quando outro lote mescla no mesmo
@@ -63,6 +64,14 @@
 - **Bundle git criado a partir de uma ref remota** guarda essa ref com o mesmo nome completo (ex.:
   `refs/remotes/origin/main`). No servidor, buscar exatamente o nome que `git bundle list-heads
   <arquivo>` lista.
+- **Aviso de conflito falso depois de squash**: a branch que tinha commits mesclados por squash
+  continua com o merge-base antigo, e o diff contra ele (inclusive `git diff origin/<prod>...<branch>`)
+  ainda mostra o que já entrou, como se fosse conflito com outra frente. Conferir com
+  `git diff origin/<prod> <branch>` (sem `...`) ou com `git merge origin/<prod>` na branch antes de
+  devolver à filha.
+- **Deploy que empacota a branch local de produção atrasada**: script que faz bundle ou build de
+  `main` local publica o que estava na máquina, não o que foi mesclado. `git fetch` e conferir
+  `main` local = `origin/main` (ou empacotar `origin/main`) antes do script.
 - **Esperar processo remoto com `pgrep -f` dentro de `ssh`**: o padrão casa com a própria linha de
   comando do ssh e o laço nunca termina. Esperar por marca de fim num arquivo de log ou por PID
   gravado.

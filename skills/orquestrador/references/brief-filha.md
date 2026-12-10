@@ -3,7 +3,7 @@
 `background` (≥80 caracteres, o que ela não sabe):
 - Workspace, repositórios e branches de produção (do CLAUDE.md do projeto).
 - O lote: qual frente é esta, quais outras estão em paralelo e quais arquivos **não** tocar.
-- Dependências: "corte sua branch de `X` (PR #N), merge comum, nunca rebase".
+- Dependências: "corte sua branch de `X` (PR #N), merge comum, nunca rebase; depois que a base entrar, `git merge origin/<prod>`".
 - Regras do projeto que pesam aqui (produção só leitura, sem deploy, sem migration em prod etc.).
 
 `prompt`:
