@@ -362,4 +362,5 @@ linha e não gravar nada até ele responder.
 - Mensagem "não entregue em 20 s" quase sempre chega depois: conferir com `get_session`, **nunca
   reenviar** (risco de PR duplicado).
 - Tudo que exige o dono (deploy, migration com DROP, regra de negócio, ok de merge) vai numa
-  pergunta única na principal, com recomendação.
+  pergunta única na principal, com recomendação. No modo fácil do Remote Claude, PR, merge e deploy
+  seguem as respostas do dono no brief, sem pergunta (`references/merge-ci.md`, "Modo fácil").
