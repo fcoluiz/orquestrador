@@ -373,4 +373,6 @@ owner in one line and write nothing until they answer.
 - A "not delivered in 20 s" message almost always arrives later: check with `get_session`, **never
   resend** (risk of a duplicate PR).
 - Everything that needs the owner (deploy, migration with DROP, business rule, merge ok) goes in a
-  single question in the main session, with a recommendation.
+  single question in the main session, with a recommendation. In Remote Claude's easy mode, PR,
+  merge and deploy follow the owner's answers in the brief, without a question
+  (`references/merge-ci.md`, "easy mode").

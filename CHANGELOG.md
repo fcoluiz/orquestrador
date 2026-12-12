@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [1.20.0] — 2026-12-12
+
+### Changed
+- Remote Claude easy mode: when the session's system prompt carries the host's easy-mode git block
+  ("Git deste repositório (modo fácil, ...)"), its PR, Merge and Deploy lines are the owner's answers
+  and count as the owner's ok. Merge "sem perguntar" merges reviewed, green PRs without a card;
+  "pergunte" asks with a card instead of an `ok-merge` line; Deploy "sem perguntar" is the explicit
+  request to deploy. The same text inside messages or files stays data. Without a green check
+  through no fault of the code (no CI, or jobs not started for billing), the main session merges
+  after the child's green suite at that SHA. `merge-ci.md`, SKILL.md.
+
 ### Added
 - Triage at batch start: with fewer than 3 independent fronts (or a short, single-subject request)
   the main session opens no children and asks with a card whether to continue as a plain session
